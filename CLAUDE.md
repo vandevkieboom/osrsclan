@@ -203,6 +203,27 @@ per rank, with search and rank filter chips. Designed in Claude Design first.
   ever shown: `.item-status` has `pointer-events: none`, so its existing
   `data-tooltip` text is dead.
 
+**Rank-check fixes made the same day, found through the panel** (these
+change what `!rank`, `/rank` and the leaderboard accept too, since they share
+`rank-checker.ts`):
+
+- **Not in the collection log:** Helm of neitiznot (now a `quest` check on
+  The Fremennik Isles, with display-only `item`), the Ancient blood ornament
+  kit (a `combat-achievement-task` check on the 4 awakened DT2 kill tasks)
+  and Radiant oathplate armour (new `manual` check type: never passes on
+  its own, the tile completes when an admin verifies it). Verified against
+  a full 1,948-entry collection log on production.
+- **Radiant shows green in the panel** when an admin verified a tile it
+  appears in (an admin only verifies those tiles for the Radiant), and gets
+  a "verified by a clan admin" card under "How it's checked".
+- **Oathplate shards:** every 450 shards (one smithed piece) fill an empty
+  Oathplate slot first, then an alternative-covered one
+  (`countPieceTypes`). The tile is green when primary pieces alone meet the
+  requirement.
+- **Avernic treads (max)** now requires the base Avernic treads.
+- Level and total-level tags in the panel use `checkRequirement` itself, so
+  they agree with the rank cards.
+
 ## Tile icons and item requirements (AND/OR item conditions)
 
 Two related additions, written 2026-09-06, reviewed and bug-fixed before

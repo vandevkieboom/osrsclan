@@ -2,6 +2,10 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ranks } from "../data/ranks-data";
 import type { RuneProfile } from "../services/runeprofile";
 import {
+  oathplateShardCount,
+  SHARDS_PER_OATHPLATE_PIECE,
+} from "../services/rank-checker";
+import {
   buildWhatCounts,
   checkedSearchText,
   entrySearchText,
@@ -21,6 +25,8 @@ const SEARCH_TEXT = new Map(
   ]),
 );
 
+const NO_VERIFIED: ReadonlySet<string> = new Set();
+
 /** Opening from a tile: which entry to jump to. A new object each click, so
  * clicking the same tile twice still jumps. */
 export type WhatCountsFocus = { id: string } | null;
@@ -29,36 +35,77 @@ type Props = {
   open: boolean;
   onClose: () => void;
   profile: RuneProfile | null;
+  /** Tiles an admin manually verified for the loaded player (lowercased). */
+  verifiedItemNames?: ReadonlySet<string>;
   focus?: WhatCountsFocus;
 };
 
-const ItemChip = ({ chip, owned }: { chip: Chip; owned: boolean }) => (
-  <span
-    className={`wc-chip${owned ? " owned" : ""}`}
-    title={owned ? "You have this" : undefined}
-  >
+const hideBroken = (e: React.SyntheticEvent<HTMLImageElement>) => {
+  e.currentTarget.style.display = "none";
+};
+
+/** A card's tile icon; hides itself if it fails to load. */
+const EntryIcon = ({ src }: { src: string }) => (
+  <img
+    className="wc-entry-icon"
+    src={src}
+    alt=""
+    loading="lazy"
+    onError={hideBroken}
+  />
+);
+
+/** An item; with `have`, how many the player has of the `qty` needed. */
+const ItemChip = ({
+  chip,
+  owned,
+  have,
+}: {
+  chip: Chip;
+  owned: boolean;
+  have?: number;
+}) => (
+  <span className={`wc-chip${owned ? " owned" : ""}`}>
     {chip.icon && (
-      <img
-        src={chip.icon}
-        alt=""
-        loading="lazy"
-        onError={(e) => {
-          e.currentTarget.style.display = "none";
-        }}
-      />
+      <img src={chip.icon} alt="" loading="lazy" onError={hideBroken} />
     )}
     {chip.label}
-    {chip.qty && chip.qty > 1 && <span className="wc-qty">×{chip.qty}</span>}
+    {have !== undefined ? (
+      <span className="wc-qty">
+        {have.toLocaleString()}/{chip.qty}
+      </span>
+    ) : (
+      chip.qty && chip.qty > 1 && <span className="wc-qty">×{chip.qty}</span>
+    )}
   </span>
 );
 
+type Owns = (chip: Chip) => boolean;
+
+/**
+ * Whether the loaded player has a chip. Untrackable (manual) ones can't be
+ * read from the profile: they show green once an admin manually verified any
+ * tile they appear in (an admin only verifies "Blorva or Radiant" for the
+ * Radiant), on every card that lists them.
+ */
+const makeOwns =
+  (profile: RuneProfile | null, manualVerified: ReadonlySet<string>): Owns =>
+  (chip) =>
+    chip.manual ? manualVerified.has(chip.label) : ownsChip(profile, chip);
+
+const entryOptions = (entry: Entry): Option[] => {
+  if (entry.kind === "simple") return [...entry.main, ...entry.alternatives];
+  if (entry.kind === "pool") return entry.pool.map((c) => ({ items: [c] }));
+  return entry.slots.flatMap((s) => s.options);
+};
+
 const OptionRow = ({
   option,
-  profile,
+  owns,
   badge,
 }: {
   option: Option;
-  profile: RuneProfile | null;
+  owns: Owns;
   badge?: "alt" | "full";
 }) => (
   <div className="wc-option">
@@ -72,7 +119,7 @@ const OptionRow = ({
             {option.pick !== undefined ? "/" : "+"}
           </span>
         )}
-        <ItemChip chip={chip} owned={ownsChip(profile, chip)} />
+        <ItemChip chip={chip} owned={owns(chip)} />
       </Fragment>
     ))}
     {option.oneOf && (
@@ -81,7 +128,7 @@ const OptionRow = ({
         {option.oneOf.map((chip, i) => (
           <Fragment key={chip.label}>
             {i > 0 && <span className="wc-sep">/</span>}
-            <ItemChip chip={chip} owned={ownsChip(profile, chip)} />
+            <ItemChip chip={chip} owned={owns(chip)} />
           </Fragment>
         ))}
       </>
@@ -93,140 +140,200 @@ const OptionRow = ({
 
 const OptionList = ({
   options,
-  profile,
+  owns,
   badgeFor,
 }: {
   options: Option[];
-  profile: RuneProfile | null;
+  owns: Owns;
   badgeFor?: (o: Option) => "alt" | "full";
 }) => (
   <>
     {options.map((option, i) => (
       <Fragment key={i}>
         {i > 0 && <div className="wc-or">or</div>}
-        <OptionRow
-          option={option}
-          profile={profile}
-          badge={badgeFor?.(option)}
-        />
+        <OptionRow option={option} owns={owns} badge={badgeFor?.(option)} />
       </Fragment>
     ))}
   </>
 );
 
+const SHARD_CHIP: Chip = {
+  label: "Oathplate shards",
+  icon: "https://oldschool.runescape.wiki/images/Oathplate_shards_10.png",
+  names: ["Oathplate shards", "Oathplate shard"],
+  qty: SHARDS_PER_OATHPLATE_PIECE,
+};
+
+/** Shards stand in for Oathplate pieces you don't have (rank-checker's
+ * countPieceTypes); a crafted piece never reaches the collection log. */
+const ShardRule = ({ profile }: { profile: RuneProfile | null }) => {
+  const shards = profile ? oathplateShardCount(profile) : 0;
+  const pieces = Math.floor(shards / SHARDS_PER_OATHPLATE_PIECE);
+  return (
+    <div className="wc-shards">
+      <div className="wc-option">
+        <ItemChip
+          chip={SHARD_CHIP}
+          owned={pieces > 0}
+          have={profile ? shards : undefined}
+        />
+      </div>
+    </div>
+  );
+};
+
+const CardHead = ({
+  entry,
+  verified,
+}: {
+  entry: Entry | CheckedEntry;
+  verified: boolean;
+}) => (
+  <div className="wc-entry-head">
+    <EntryIcon src={entry.img} />
+    <span className="wc-entry-title">{entry.title}</span>
+    {entry.badge && <span className="wc-entry-badge">{entry.badge}</span>}
+    {verified && <span className="wc-verified">✓ Verified by admin</span>}
+  </div>
+);
+
+type CardProps<E> = {
+  entry: E;
+  profile: RuneProfile | null;
+  verified: boolean;
+  /** Labels of manual chips confirmed by an admin verification. */
+  manualVerified: ReadonlySet<string>;
+};
+
 const EntryCard = ({
   entry,
   profile,
-}: {
-  entry: Entry;
-  profile: RuneProfile | null;
-}) => (
-  <div className="wc-entry" id={`wc-entry-${entry.id}`}>
-    <div className="wc-entry-head">
-      <img className="wc-entry-icon" src={entry.img} alt="" loading="lazy" />
-      <span className="wc-entry-title">{entry.title}</span>
-      {entry.badge && <span className="wc-entry-badge">{entry.badge}</span>}
-    </div>
+  verified,
+  manualVerified,
+}: CardProps<Entry>) => {
+  const owns = makeOwns(profile, manualVerified);
+  return (
+    <div className="wc-entry" id={`wc-entry-${entry.id}`}>
+      <CardHead entry={entry} verified={verified} />
 
-    {entry.kind === "simple" && (
-      <>
-        {entry.main.length > 0 && (
-          <>
-            <div className="wc-label">Main way</div>
-            <OptionList options={entry.main} profile={profile} />
-          </>
-        )}
-        <div className="wc-label">
-          {entry.main.length === 0
-            ? "Any one of"
-            : entry.alternatives.every((o) => o.fullPass)
-              ? "Also counts (as a full pass, not an alternative)"
-              : "Or instead"}
-        </div>
-        <OptionList
-          options={entry.alternatives}
-          profile={profile}
-          badgeFor={(o) => (o.fullPass ? "full" : "alt")}
-        />
-      </>
-    )}
+      {entry.kind === "simple" && (
+        <>
+          {entry.main.length > 0 && (
+            <>
+              <div className="wc-label">
+                {entry.alternatives.length > 0 ? "Main way" : "Needs"}
+              </div>
+              <OptionList options={entry.main} owns={owns} />
+            </>
+          )}
+          {entry.alternatives.length > 0 && (
+            <>
+              <div className="wc-label">
+                {entry.main.length === 0
+                  ? "Any one of"
+                  : entry.alternatives.every((o) => o.fullPass)
+                    ? "Also counts (as a full pass, not an alternative)"
+                    : "Or instead"}
+              </div>
+              <OptionList
+                options={entry.alternatives}
+                owns={owns}
+                badgeFor={(o) => (o.fullPass ? "full" : "alt")}
+              />
+            </>
+          )}
+        </>
+      )}
 
-    {entry.kind === "pool" && (
-      <>
-        <div className="wc-pool-label">
-          {entry.needed >= entry.pool.length
-            ? `Need all ${entry.pool.length} of these:`
-            : `Need any ${entry.needed} of these ${entry.pool.length}:`}
-        </div>
-        <div className="wc-option">
-          {entry.pool.map((chip) => (
-            <ItemChip
-              key={chip.label}
-              chip={chip}
-              owned={ownsChip(profile, chip)}
-            />
-          ))}
-        </div>
-      </>
-    )}
-
-    {entry.kind === "slots" && (
-      <>
-        <div className="wc-note">{entry.note}</div>
-        {entry.slots.map((slot) => (
-          <div className="wc-slot" key={slot.label}>
-            <div className="wc-slot-name">{slot.label}</div>
-            <OptionList options={slot.options} profile={profile} />
+      {entry.kind === "pool" && (
+        <>
+          <div className="wc-pool-label">
+            {entry.needed >= entry.pool.length
+              ? `Need all ${entry.pool.length} of these:`
+              : `Need any ${entry.needed} of these ${entry.pool.length}:`}
           </div>
-        ))}
-      </>
-    )}
-  </div>
-);
+          <div className="wc-option">
+            {entry.pool.map((chip) => (
+              <ItemChip key={chip.label} chip={chip} owned={owns(chip)} />
+            ))}
+          </div>
+        </>
+      )}
+
+      {entry.kind === "slots" && (
+        <>
+          <div className="wc-note">{entry.note}</div>
+          {entry.slots.map((slot) => (
+            <div className="wc-slot" key={slot.label}>
+              <div className="wc-slot-name">{slot.label}</div>
+              <OptionList options={slot.options} owns={owns} />
+            </div>
+          ))}
+          {entry.shards && <ShardRule profile={profile} />}
+        </>
+      )}
+    </div>
+  );
+};
 
 const CheckedCard = ({
   entry,
   profile,
-}: {
-  entry: CheckedEntry;
-  profile: RuneProfile | null;
-}) => (
-  <div className="wc-entry wc-checked" id={`wc-entry-${entry.id}`}>
-    <div className="wc-entry-head">
-      <img className="wc-entry-icon" src={entry.img} alt="" loading="lazy" />
-      <span className="wc-entry-title">{entry.title}</span>
-      {entry.badge && <span className="wc-entry-badge">{entry.badge}</span>}
+  verified,
+  manualVerified,
+}: CardProps<CheckedEntry>) => {
+  const owns = makeOwns(profile, manualVerified);
+  return (
+    <div className="wc-entry wc-checked" id={`wc-entry-${entry.id}`}>
+      <CardHead entry={entry} verified={verified} />
+      {entry.manual ? (
+        <div className="wc-checked-not">
+          Can't be read from the collection log; verified by a clan admin.
+        </div>
+      ) : (
+        <div className="wc-option">
+          <span className="wc-sep">Needs</span>
+          {entry.needs.map((option, i) => (
+            <Fragment key={i}>
+              {i > 0 && <span className="wc-sep">or</span>}
+              {option.items.map((chip, j) => (
+                <Fragment key={chip.label}>
+                  {j > 0 && <span className="wc-sep">+</span>}
+                  <ItemChip chip={chip} owned={owns(chip)} />
+                </Fragment>
+              ))}
+            </Fragment>
+          ))}
+        </div>
+      )}
+      {entry.note && <div className="wc-checked-note">{entry.note}</div>}
     </div>
-    {entry.manual ? (
-      <div className="wc-checked-not">
-        Can't be read from the collection log; verified by a clan admin.
-      </div>
-    ) : (
-      <div className="wc-option">
-        <span className="wc-sep">Needs</span>
-        {entry.needs.map((option, i) => (
-          <Fragment key={i}>
-            {i > 0 && <span className="wc-sep">or</span>}
-            {option.items.map((chip, j) => (
-              <Fragment key={chip.label}>
-                {j > 0 && <span className="wc-sep">+</span>}
-                <ItemChip chip={chip} owned={ownsChip(profile, chip)} />
-              </Fragment>
-            ))}
-          </Fragment>
-        ))}
-      </div>
-    )}
-    {entry.note && <div className="wc-checked-note">{entry.note}</div>}
-  </div>
-);
+  );
+};
 
 export const WhatCountsPanel = ({
   open,
   onClose,
   profile,
+  verifiedItemNames = NO_VERIFIED,
   focus = null,
 }: Props) => {
+  const isVerified = (e: { itemName: string }) =>
+    !!profile && verifiedItemNames.has(e.itemName.toLowerCase());
+  const manualVerified = useMemo(() => {
+    const labels = new Set<string>();
+    if (!profile) return labels;
+    for (const g of RANK_GROUPS) {
+      for (const e of [...g.entries, ...g.checked]) {
+        if (!verifiedItemNames.has(e.itemName.toLowerCase())) continue;
+        const options = "needs" in e ? e.needs : entryOptions(e);
+        for (const o of options) {
+          for (const c of o.items) if (c.manual) labels.add(c.label);
+        }
+      }
+    }
+    return labels;
+  }, [profile, verifiedItemNames]);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const searchRef = useRef<HTMLInputElement>(null);
@@ -374,7 +481,13 @@ export const WhatCountsPanel = ({
                 {g.name}
               </h3>
               {g.entries.map((entry) => (
-                <EntryCard key={entry.id} entry={entry} profile={profile} />
+                <EntryCard
+                  key={entry.id}
+                  entry={entry}
+                  profile={profile}
+                  verified={isVerified(entry)}
+                  manualVerified={manualVerified}
+                />
               ))}
               {g.checked.length > 0 && (
                 <>
@@ -384,6 +497,8 @@ export const WhatCountsPanel = ({
                       key={entry.id}
                       entry={entry}
                       profile={profile}
+                      verified={isVerified(entry)}
+                      manualVerified={manualVerified}
                     />
                   ))}
                 </>

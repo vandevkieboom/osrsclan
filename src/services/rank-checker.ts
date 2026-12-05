@@ -29,6 +29,67 @@ function ownsCollectionItem(name: string, profile: RuneProfile): boolean {
   return (profile.itemMap.get(name.toLowerCase()) ?? 0) > 0;
 }
 
+/** Smithing one Oathplate piece costs 450 shards (same for helm, chest and
+ * legs; wiki, checked 2026-12-05). A crafted piece never shows up in the
+ * collection log, so the shards stand in for it. */
+export const SHARDS_PER_OATHPLATE_PIECE = 450;
+
+const OATHPLATE_SLOTS = new Set([
+  "oathplate helm",
+  "oathplate chest",
+  "oathplate legs",
+]);
+
+export function oathplateShardCount(profile: RuneProfile): number {
+  return (
+    (profile.itemMap.get("oathplate shard") ?? 0) +
+    (profile.itemMap.get("oathplate shards") ?? 0)
+  );
+}
+
+/**
+ * Slots of a piece-types set covered by their main piece (primary, counting
+ * shard-crafted Oathplate) or by an accepted alternative (alt).
+ *
+ * Shards go to Oathplate slots nothing covers first, and only then to slots a
+ * Torva piece already covers (which turns that slot from "~" into a full
+ * pass). Spending them in slot order instead, as this used to, put them on a
+ * helm a Torva helm already covered and left the chest empty: Torva helm +
+ * 450 shards read 1/3 instead of 2/3.
+ */
+function countPieceTypes(
+  check: { pieceGroups: string[][] },
+  profile: RuneProfile,
+): { primaryCount: number; altCount: number } {
+  const owns = (name: string) =>
+    (profile.itemMap.get(name.toLowerCase()) ?? 0) > 0;
+  const slots = check.pieceGroups.map(([primary, ...alts]) => ({
+    craftable:
+      primary !== undefined && OATHPLATE_SLOTS.has(primary.toLowerCase()),
+    state:
+      primary !== undefined && owns(primary)
+        ? ("primary" as const)
+        : alts.some(owns)
+          ? ("alt" as const)
+          : ("empty" as const),
+  }));
+  let pieces = Math.floor(
+    oathplateShardCount(profile) / SHARDS_PER_OATHPLATE_PIECE,
+  );
+  for (const wanted of ["empty", "alt"] as const) {
+    for (const slot of slots) {
+      if (pieces > 0 && slot.craftable && slot.state === wanted) {
+        slot.state = "primary";
+        pieces--;
+      }
+    }
+  }
+  return {
+    primaryCount: slots.filter((s) => s.state === "primary").length,
+    altCount: slots.filter((s) => s.state === "alt").length,
+  };
+}
+
 export function checkRequirement(
   check: ApiCheck,
   profile: RuneProfile,
@@ -180,6 +241,10 @@ export function checkRequirement(
       return passed ? "pass" : "fail";
     }
 
+    case "manual":
+      // Not trackable; only an admin's manual verification completes it.
+      return "fail";
+
     case "collection-any-of": {
       const primaryResult = checkRequirement(check.primary, profile);
       if (primaryResult === "pass" || primaryResult === "pass-alt") {
@@ -197,50 +262,14 @@ export function checkRequirement(
     }
 
     case "collection-piece-types": {
-      const oathplateSlots = [
-        "oathplate helm",
-        "oathplate chest",
-        "oathplate legs",
-      ];
-
-      const shardCount =
-        (profile.itemMap.get("oathplate shard") ?? 0) +
-        (profile.itemMap.get("oathplate shards") ?? 0);
-
-      let shardsRemaining = shardCount;
-      let primaryCount = 0;
-      let altCount = 0;
-
-      for (const group of check.pieceGroups) {
-        const [primaryName, ...altNames] = group;
-        if (
-          primaryName !== undefined &&
-          (profile.itemMap.get(primaryName.toLowerCase()) ?? 0) > 0
-        ) {
-          primaryCount++;
-          continue;
-        }
-        const hasOathplateSlot =
-          primaryName !== undefined &&
-          oathplateSlots.includes(primaryName.toLowerCase());
-        if (hasOathplateSlot && shardsRemaining >= 450) {
-          shardsRemaining -= 450;
-          primaryCount++;
-          continue;
-        }
-        if (
-          altNames.some(
-            (name) => (profile.itemMap.get(name.toLowerCase()) ?? 0) > 0,
-          )
-        ) {
-          altCount++;
-        }
-      }
+      const { primaryCount, altCount } = countPieceTypes(check, profile);
 
       const typesRepresented = primaryCount + altCount;
 
       if (typesRepresented >= check.required) {
-        return altCount > 0 ? "pass-alt" : "pass";
+        // Main pieces alone (crafted from shards included) are enough: a
+        // full pass, even if an alternative also covers a spare slot.
+        return primaryCount >= check.required ? "pass" : "pass-alt";
       }
       if (check.required >= 2 && typesRepresented >= check.required - 1)
         return "partial";
@@ -249,9 +278,7 @@ export function checkRequirement(
 
     case "collection-all-checks": {
       const results = check.checks.map((c) => checkRequirement(c, profile));
-      const allPass = results.every(
-        (r) => r === "pass" || r === "pass-alt",
-      );
+      const allPass = results.every((r) => r === "pass" || r === "pass-alt");
       if (!allPass) return "fail";
       const anyAlt = results.some((r) => r === "pass-alt");
       return anyAlt ? "pass-alt" : "pass";
@@ -356,42 +383,10 @@ export function getRequirementProgress(
       };
     }
     case "collection-piece-types": {
-      // Was only ever checking each group's primary name (Virtus mask, say),
-      // never its alternates (Ancestral hat) - so somebody with 2 ancestral
-      // pieces and 0 virtus pieces showed 0/3 here while checkRequirement's
-      // own version of this same check (above), which does look at altNames,
-      // correctly passed them as 2/3. The badge and the actual pass/fail
-      // determination were reading two different rules for the same
-      // requirement. Now mirrors checkRequirement's primaryCount + altCount
-      // exactly, including the same oathplate-shard consumption order.
-      const oathplateSlots = [
-        "oathplate helm",
-        "oathplate chest",
-        "oathplate legs",
-      ];
-      const shardCount =
-        (profile.itemMap.get("oathplate shard") ?? 0) +
-        (profile.itemMap.get("oathplate shards") ?? 0);
-      let shardsRemaining = shardCount;
-      const found = check.pieceGroups.filter((group) => {
-        const [primaryName, ...altNames] = group;
-        if (
-          primaryName !== undefined &&
-          (profile.itemMap.get(primaryName.toLowerCase()) ?? 0) > 0
-        ) {
-          return true;
-        }
-        const hasOathplateSlot =
-          primaryName !== undefined &&
-          oathplateSlots.includes(primaryName.toLowerCase());
-        if (hasOathplateSlot && shardsRemaining >= 450) {
-          shardsRemaining -= 450;
-          return true;
-        }
-        return altNames.some(
-          (name) => (profile.itemMap.get(name.toLowerCase()) ?? 0) > 0,
-        );
-      }).length;
+      // Same count checkRequirement uses (countPieceTypes), so the badge and
+      // the pass/fail can't read two different rules for one requirement.
+      const { primaryCount, altCount } = countPieceTypes(check, profile);
+      const found = primaryCount + altCount;
       return {
         found: Math.min(found, check.required),
         required: check.required,
@@ -500,7 +495,10 @@ function getItemUnits(
     return { found: progress.found, required: progress.required };
   }
   const result = checkRequirement(check, profile);
-  return { found: result === "pass" || result === "pass-alt" ? 1 : 0, required: 1 };
+  return {
+    found: result === "pass" || result === "pass-alt" ? 1 : 0,
+    required: 1,
+  };
 }
 
 // Matches "2/3 Cerberus crystals", "4/4 DT2 rings" - a rank item's own name
@@ -547,7 +545,9 @@ function getRankUnits(
   item: Item,
   profile: RuneProfile,
 ): { found: number; required: number } {
-  const units = item.apiCheck ? getItemUnits(item.apiCheck, profile) : { found: 0, required: 1 };
+  const units = item.apiCheck
+    ? getItemUnits(item.apiCheck, profile)
+    : { found: 0, required: 1 };
   if (hasLabeledCount(item.name)) {
     return units;
   }

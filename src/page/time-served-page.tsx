@@ -393,6 +393,7 @@ export const ClanRankings = () => {
         onClose={closeWhatCounts}
         focus={whatCountsFocus}
         profile={profileError ? null : profile}
+        verifiedItemNames={verifiedItemNames}
       />
 
       <SiteFooter />

@@ -198,8 +198,13 @@ export const ranks: Rank[] = [
               label: "Helm",
               primary: { type: "collection-item", names: ["Blood moon helm"] },
               alternatives: [
-                { type: "collection-item", names: ["Helm of neitiznot"] },
-                { type: "quest", name: "The Fremennik Isles" },
+                // The helm isn't in the collection log; the quest that
+                // unlocks it is what can be checked.
+                {
+                  type: "quest",
+                  name: "The Fremennik Isles",
+                  item: "Helm of neitiznot",
+                },
                 { type: "collection-item", names: ["Oathplate helm"] },
                 {
                   type: "collection-item",
@@ -691,9 +696,12 @@ export const ranks: Rank[] = [
         name: "Avernic treads (max)",
         img: "https://oldschool.runescape.wiki/images/Avernic_treads_%28max%29_detail.png",
         alt: "Avernic treads (max)",
+        // The base treads too: the six ingredients alone used to pass this
+        // for players who never got Avernic treads from Doom.
         apiCheck: {
           type: "collection-count",
           names: [
+            "Avernic treads",
             "Infinity boots",
             "Ranger boots",
             "Dragon boots",
@@ -701,7 +709,7 @@ export const ranks: Rank[] = [
             "Pegasian crystal",
             "Eternal crystal",
           ],
-          required: 6,
+          required: 7,
         },
       },
       {
@@ -739,9 +747,25 @@ export const ranks: Rank[] = [
         name: "1/2 Blorva or Radiant",
         img: "/clan-emblem.png",
         alt: "1/2 Blorva or Radiant",
+        // Neither item is in the collection log (checked against a real
+        // profile 2026-12-05): Blorva is tracked through combat achievements,
+        // Radiant (made with Yama's purifying sigil) only by an admin.
         apiCheck: {
-          type: "collection-item",
-          names: ["Ancient blood ornament kit", "Radiant oathplate armour"],
+          type: "collection-any-of",
+          primary: {
+            type: "combat-achievement-task",
+            // The kit always drops once all four awakened DT2 bosses
+            // are killed: these are the four "kill awakened X" tasks.
+            names: [
+              "Leviathan Sleeper",
+              "Whispered",
+              "Vardorvis Sleeper",
+              "Duke Sucellus Sleeper",
+            ],
+            item: "Ancient blood ornament kit",
+          },
+          alternatives: [{ type: "manual", name: "Radiant oathplate armour" }],
+          alternativesCountAsPass: true,
         },
       },
       {
@@ -859,10 +883,25 @@ export const ranks: Rank[] = [
         name: "2/2 Blorva and Radiant",
         img: "/clan-emblem.png",
         alt: "2/2 Blorva and Radiant",
+        // See "1/2 Blorva or Radiant": Blorva counts as 1 of the 2 on its
+        // own; the full tile needs an admin to verify the Radiant.
         apiCheck: {
-          type: "collection-count",
-          names: ["Ancient blood ornament kit", "Radiant oathplate armour"],
-          required: 2,
+          type: "collection-all-checks",
+          checks: [
+            {
+              type: "combat-achievement-task",
+              // The kit always drops once all four awakened DT2 bosses
+              // are killed: these are the four "kill awakened X" tasks.
+              names: [
+                "Leviathan Sleeper",
+                "Whispered",
+                "Vardorvis Sleeper",
+                "Duke Sucellus Sleeper",
+              ],
+              item: "Ancient blood ornament kit",
+            },
+            { type: "manual", name: "Radiant oathplate armour" },
+          ],
         },
       },
       {

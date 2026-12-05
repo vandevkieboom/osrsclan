@@ -4,6 +4,7 @@
 // and it shows up here with no other change.
 import type { ApiCheck, Item } from "../types/item";
 import type { Rank } from "../types/rank";
+import { checkRequirement } from "./rank-checker";
 import type { RuneProfile } from "./runeprofile";
 
 /** One thing a player can own: an item (any of `names` counts) or a quest. */
@@ -14,6 +15,12 @@ export type Chip = {
   names: string[];
   qty?: number;
   quest?: string;
+  /** Owned when all of these combat achievement tasks are done. */
+  tasks?: string[];
+  /** Untrackable: only an admin's manual verification can confirm it. */
+  manual?: boolean;
+  /** A level requirement: owned when rank-checker passes this check. */
+  check?: ApiCheck;
 };
 
 /** One way to meet a requirement: all of `items`, plus one of `oneOf`. */
@@ -28,6 +35,8 @@ export type Option = {
 
 type EntryBase = {
   id: string;
+  /** The tile's full name, as manual verifications are stored. */
+  itemName: string;
   title: string;
   badge: string | null;
   img: string;
@@ -41,6 +50,8 @@ export type Entry = EntryBase &
         kind: "slots";
         slots: { label: string; options: Option[] }[];
         note: string;
+        /** Oathplate: shards stand in for pieces you don't have. */
+        shards?: boolean;
       }
   );
 
@@ -167,8 +178,8 @@ export const checkToOptions = (check: ApiCheck): Option[] => {
         {
           items: [
             {
-              label: `${check.name} (quest)`,
-              icon: QUEST_ICON,
+              label: check.item ?? `${check.name} (quest)`,
+              icon: check.item ? wikiIcon(check.item) : QUEST_ICON,
               names: [],
               quest: check.name,
             },
@@ -177,6 +188,34 @@ export const checkToOptions = (check: ApiCheck): Option[] => {
       ];
     case "collection-all-plus-any":
       return [{ items: itemChips(check.all), oneOf: itemChips(check.any) }];
+    case "combat-achievement-task":
+      return [
+        {
+          items: [
+            {
+              label:
+                check.item ??
+                `${check.names.join(" + ")} (combat achievements)`,
+              icon: check.item ? wikiIcon(check.item) : null,
+              names: [],
+              tasks: check.names,
+            },
+          ],
+        },
+      ];
+    case "manual":
+      return [
+        {
+          items: [
+            {
+              label: check.name,
+              icon: wikiIcon(check.name),
+              names: [],
+              manual: true,
+            },
+          ],
+        },
+      ];
     case "collection-any-group":
       return check.groups.map((group) => ({
         items: itemChips(group),
@@ -191,10 +230,13 @@ export const checkToOptions = (check: ApiCheck): Option[] => {
       return [
         {
           items: [
-            textChip(
-              `${check.required} ${check.skill}`,
-              skillIcon(check.skill),
-            ),
+            {
+              ...textChip(
+                `${check.required} ${check.skill}`,
+                skillIcon(check.skill),
+              ),
+              check,
+            },
           ],
         },
       ];
@@ -202,10 +244,13 @@ export const checkToOptions = (check: ApiCheck): Option[] => {
       return [
         {
           items: [
-            textChip(
-              `${check.required} total level`,
-              "https://oldschool.runescape.wiki/images/Stats_icon.png",
-            ),
+            {
+              ...textChip(
+                `${check.required} total level`,
+                "https://oldschool.runescape.wiki/images/Stats_icon.png",
+              ),
+              check,
+            },
           ],
         },
       ];
@@ -256,6 +301,12 @@ const ladderPools = (ranks: Rank[]) => {
   return keys;
 };
 
+/** The chips of options that are each exactly one item, or null. */
+const singleChips = (options: Option[]): Chip[] | null =>
+  options.every((o) => o.items.length === 1 && !o.oneOf && !o.pick)
+    ? options.map((o) => o.items[0])
+    : null;
+
 const classify = (
   item: Item,
   id: string,
@@ -263,29 +314,31 @@ const classify = (
 ): { entry?: Entry; checked?: CheckedEntry } => {
   const c = item.apiCheck;
   const { badge, title } = splitTitle(item.name);
-  const base = { id, title, badge, img: item.img };
+  const base = { id, itemName: item.name, title, badge, img: item.img };
 
   if (!c) {
     return { checked: { ...base, needs: [], note: null, manual: true } };
   }
 
   switch (c.type) {
-    case "collection-any-of":
-      return {
-        entry: {
-          ...base,
-          kind: "simple",
-          main: checkToOptions(c.primary),
-          alternatives: dedupeOptions(
-            c.alternatives.flatMap((alt) =>
-              checkToOptions(alt).map((o) => ({
-                ...o,
-                fullPass: !!c.alternativesCountAsPass,
-              })),
-            ),
-          ),
-        },
-      };
+    case "collection-any-of": {
+      const main = checkToOptions(c.primary);
+      const alternatives = dedupeOptions(
+        c.alternatives.flatMap((alt) =>
+          checkToOptions(alt).map((o) => ({
+            ...o,
+            fullPass: !!c.alternativesCountAsPass,
+          })),
+        ),
+      );
+      // Equal single-item options ("Blorva or Radiant"): a pick-one list,
+      // not a main way with alternatives.
+      const pool = singleChips([...main, ...alternatives]);
+      if (c.alternativesCountAsPass && pool) {
+        return { entry: { ...base, kind: "pool", pool, needed: 1 } };
+      }
+      return { entry: { ...base, kind: "simple", main, alternatives } };
+    }
     case "collection-any-group": {
       const [main, ...alternatives] = checkToOptions(c);
       return {
@@ -298,6 +351,31 @@ const classify = (
       };
     }
     case "collection-all-checks":
+      // Separate requirements that are all needed ("Blorva and Radiant"):
+      // "need all of these" when each is one item, else one "A + B" row.
+      // Per-slot sets (each slot an any-of) get slots.
+      if (!c.checks.some((sub) => sub.type === "collection-any-of")) {
+        const pool = singleChips(c.checks.flatMap(checkToOptions));
+        if (pool && pool.length === c.checks.length) {
+          return {
+            entry: { ...base, kind: "pool", pool, needed: pool.length },
+          };
+        }
+        return {
+          entry: {
+            ...base,
+            kind: "simple",
+            main: [
+              {
+                items: c.checks.flatMap(
+                  (sub) => checkToOptions(sub)[0]?.items ?? [],
+                ),
+              },
+            ],
+            alternatives: [],
+          },
+        };
+      }
       return {
         entry: {
           ...base,
@@ -323,12 +401,10 @@ const classify = (
           ...base,
           kind: "slots",
           note:
-            (c.required < total
+            c.required < total
               ? `Any ${c.required} of the ${total} slots.`
-              : `All ${total} slots are required.`) +
-            (shards
-              ? " Oathplate shards count toward pieces you could craft."
-              : ""),
+              : `All ${total} slots are required.`,
+          shards,
           slots: c.pieceGroups.map((group) => ({
             label: slotLabelFrom(group[0]),
             options: itemChips(group).map((chip) => ({ items: [chip] })),
@@ -384,6 +460,34 @@ const classify = (
   };
 };
 
+/**
+ * Items no profile data can show (Radiant oathplate armour) get a "How it's
+ * checked" card saying a clan admin verifies them.
+ */
+const adminOnlyCards = (entry: Entry, tileName: string): CheckedEntry[] => {
+  const options: Option[] =
+    entry.kind === "simple"
+      ? [...entry.main, ...entry.alternatives]
+      : entry.kind === "pool"
+        ? entry.pool.map((c) => ({ items: [c] }))
+        : entry.slots.flatMap((s) => s.options);
+  return options
+    .flatMap((o) => [...o.items, ...(o.oneOf ?? [])])
+    .filter((c) => c.manual)
+    .map((c, n) => ({
+      id: `${entry.id}-admin-${n}`,
+      // An admin verifies the tile, so the tile's verification is what shows
+      // "Verified by admin" on this card.
+      itemName: tileName,
+      title: c.label,
+      badge: null,
+      img: c.icon ?? entry.img,
+      needs: [],
+      note: null,
+      manual: true,
+    }));
+};
+
 export const buildWhatCounts = (ranks: Rank[]) => {
   const ladders = ladderPools(ranks);
   const groups: RankGroup[] = ranks.map((rank, rankIndex) => {
@@ -395,7 +499,12 @@ export const buildWhatCounts = (ranks: Rank[]) => {
         `${rankIndex}-${itemIndex}`,
         ladders,
       );
-      if (entry) entries.push(entry);
+      if (entry) {
+        entries.push(entry);
+        for (const card of adminOnlyCards(entry, item.name)) {
+          if (!checked.some((c) => c.title === card.title)) checked.push(card);
+        }
+      }
       if (how) checked.push(how);
     });
     return {
@@ -410,7 +519,12 @@ export const buildWhatCounts = (ranks: Rank[]) => {
 };
 
 const optionText = (o: Option) =>
-  [...o.items, ...(o.oneOf ?? [])].flatMap((c) => [c.label, ...c.names]);
+  [...o.items, ...(o.oneOf ?? [])].flatMap((c) => [
+    c.label,
+    ...c.names,
+    ...(c.tasks ?? []),
+    c.quest ?? "",
+  ]);
 
 /** Everything a search should match for an entry: its name and every item. */
 export const entrySearchText = (e: Entry) => {
@@ -439,7 +553,11 @@ export const checkedSearchText = (e: CheckedEntry) =>
 
 /** Whether the loaded player owns a chip (enough of it, for quantities). */
 export const ownsChip = (profile: RuneProfile | null, chip: Chip) => {
-  if (!profile) return false;
+  if (!profile || chip.manual) return false;
+  if (chip.check) return checkRequirement(chip.check, profile) === "pass";
+  if (chip.tasks) {
+    return chip.tasks.every((t) => profile.caTaskSet.has(t.toLowerCase()));
+  }
   if (chip.quest) {
     const quest = profile.quests.find(
       (q) => q.name.toLowerCase() === chip.quest!.toLowerCase(),

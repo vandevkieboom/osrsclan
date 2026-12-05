@@ -3,7 +3,13 @@ export type CheckResult = "pass" | "pass-alt" | "partial" | "fail";
 export type ApiCheck =
   | { type: "combat-achievement"; tier: string }
   | { type: "quest-cape" }
-  | { type: "quest"; name: string }
+  | {
+      type: "quest";
+      name: string;
+      /** Display only: the item this quest unlocks, when that item is what
+       * the requirement is really about ("What counts?" panel). */
+      item?: string;
+    }
   | { type: "diary-cape" }
   | { type: "total-level"; required: number }
   | { type: "skill-level"; skill: string; required: number }
@@ -29,7 +35,16 @@ export type ApiCheck =
        * one slot of a collection-all-checks set, for the "What counts?" panel. */
       label?: string;
     }
-  | { type: "combat-achievement-task"; names: string[] }
+  | {
+      type: "combat-achievement-task";
+      names: string[];
+      /** Display only: the item these tasks stand for ("What counts?"
+       * panel), when the item itself can't be tracked. */
+      item?: string;
+    }
+  /** Can't be tracked at all (not in the collection log): never passes on its
+   * own; the tile completes when an admin manually verifies it. */
+  | { type: "manual"; name: string }
   | {
       type: "collection-piece-types";
       pieceGroups: string[][];
