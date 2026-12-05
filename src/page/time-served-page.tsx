@@ -1,14 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { SiteHeader } from "../components/site-header";
 import { SiteFooter } from "../components/site-footer";
 import { RankCard } from "../components/rank-card";
 import { ranks } from "../data/ranks-data";
 import { useAuth } from "../context/auth-context";
-import {
-  fetchRuneProfile,
-  type RuneProfile,
-} from "../services/runeprofile";
+import { fetchRuneProfile, type RuneProfile } from "../services/runeprofile";
 import {
   checkRequirement,
   computeClanRankProgress,
@@ -18,6 +15,11 @@ import {
 import { checkClanRequirement } from "../services/clan-requirement";
 import type { CheckResult } from "../types/item";
 import { ClanLeaderboard } from "../components/clan-leaderboard";
+import {
+  WhatCountsPanel,
+  type WhatCountsFocus,
+} from "../components/what-counts-panel";
+import { whatCountsEntryIds } from "../services/what-counts";
 import {
   addVerifiedItem,
   fetchVerifiedItems,
@@ -30,6 +32,9 @@ const STORAGE_KEY = "clan-rankings-hide-completed-v1";
 const getKey = (rankIndex: number, itemIndex: number) =>
   `${rankIndex}-${itemIndex}`;
 
+// Tiles that get a clickable name opening their "What counts?" entry.
+const WHAT_COUNTS_IDS = whatCountsEntryIds(ranks);
+
 export const ClanRankings = () => {
   const { user, isAdmin, isLoading: authLoading } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -39,6 +44,14 @@ export const ClanRankings = () => {
     false,
     { parse: (raw) => Boolean(JSON.parse(raw)) },
   );
+
+  const [whatCountsOpen, setWhatCountsOpen] = useState(false);
+  const [whatCountsFocus, setWhatCountsFocus] = useState<WhatCountsFocus>(null);
+  const closeWhatCounts = useCallback(() => setWhatCountsOpen(false), []);
+  const showAlternatives = useCallback((key: string) => {
+    setWhatCountsFocus({ id: key });
+    setWhatCountsOpen(true);
+  }, []);
 
   const [username, setUsername] = useState("");
   const [profile, setProfile] = useState<RuneProfile | null>(null);
@@ -240,7 +253,7 @@ export const ClanRankings = () => {
               </span>
               <span className="legend-item">
                 <span className="legend-badge api-alt">~</span>
-                Alternative Item
+                Alternative item (counts fully)
               </span>
             </div>
             <div className="overall-progress">
@@ -290,6 +303,17 @@ export const ClanRankings = () => {
                   onClick={() => setHideCompleted((prev) => !prev)}
                 >
                   {hideCompleted ? "Show Completed" : "Hide Completed"}
+                </button>
+                <button
+                  type="button"
+                  className="tracker-btn tracker-btn--what-counts"
+                  onClick={() => {
+                    setWhatCountsFocus(null);
+                    setWhatCountsOpen(true);
+                  }}
+                  aria-haspopup="dialog"
+                >
+                  What Counts?
                 </button>
               </div>
               <div className="profile-lookup">
@@ -355,12 +379,21 @@ export const ClanRankings = () => {
                   verifiedItemNames={verifiedItemNames}
                   canEditVerification={isAdmin && !!profile}
                   onToggleVerification={toggleVerification}
+                  whatCountsIds={WHAT_COUNTS_IDS}
+                  onShowAlternatives={showAlternatives}
                 />
               ))}
             </div>
           </>
         )}
       </div>
+
+      <WhatCountsPanel
+        open={whatCountsOpen}
+        onClose={closeWhatCounts}
+        focus={whatCountsFocus}
+        profile={profileError ? null : profile}
+      />
 
       <SiteFooter />
     </>

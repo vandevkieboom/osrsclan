@@ -1,6 +1,9 @@
 import React from "react";
 import type { Item, CheckResult } from "../types/item";
-import { hasLabeledCount, type RequirementProgress } from "../services/rank-checker";
+import {
+  hasLabeledCount,
+  type RequirementProgress,
+} from "../services/rank-checker";
 
 type ItemCardProps = Item & {
   apiResult: CheckResult | null;
@@ -8,6 +11,8 @@ type ItemCardProps = Item & {
   isManuallyVerified: boolean;
   canEditVerification: boolean;
   onToggleVerification?: () => void;
+  /** Set on tiles with an entry in the "What counts?" panel. */
+  onShowAlternatives?: () => void;
 };
 
 export const ItemCard: React.FC<ItemCardProps> = ({
@@ -19,6 +24,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
   isManuallyVerified,
   canEditVerification,
   onToggleVerification,
+  onShowAlternatives,
 }) => {
   const isDone =
     apiResult === "pass" || apiResult === "pass-alt" || isManuallyVerified;
@@ -101,21 +107,35 @@ export const ItemCard: React.FC<ItemCardProps> = ({
               the amount that completes the requirement, not the size of the
               pool that could satisfy it, so "2/3 Cerberus crystals" reads 0/2
               rather than 0/3, with the pool kept in the tooltip. */}
-          {!isDone && progress && hasLabeledCount(name) && progress.required > 1 && (
-            <span
-              className="item-status api-partial"
-              data-tooltip={
-                `${progress.found} of ${progress.required} needed` +
-                (progress.pool && progress.pool > progress.required
-                  ? `, ${progress.pool} available`
-                  : "")
-              }
-            >
-              {progress.found}/{progress.required}
-            </span>
-          )}
+          {!isDone &&
+            progress &&
+            hasLabeledCount(name) &&
+            progress.required > 1 && (
+              <span
+                className="item-status api-partial"
+                data-tooltip={
+                  `${progress.found} of ${progress.required} needed` +
+                  (progress.pool && progress.pool > progress.required
+                    ? `, ${progress.pool} available`
+                    : "")
+                }
+              >
+                {progress.found}/{progress.required}
+              </span>
+            )}
         </span>
-        <span className="item-name">{name}</span>
+        {onShowAlternatives ? (
+          <button
+            type="button"
+            className="item-name item-name--link"
+            onClick={onShowAlternatives}
+            title="See what counts for this"
+          >
+            {name}
+          </button>
+        ) : (
+          <span className="item-name">{name}</span>
+        )}
       </div>
     </div>
   );

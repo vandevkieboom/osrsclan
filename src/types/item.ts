@@ -25,6 +25,9 @@ export type ApiCheck =
       /** An alternative is an equally valid way to meet the requirement, so it
        * passes outright (green) instead of as "pass-alt". */
       alternativesCountAsPass?: boolean;
+      /** Display only: the gear slot this check covers ("Helm") when it is
+       * one slot of a collection-all-checks set, for the "What counts?" panel. */
+      label?: string;
     }
   | { type: "combat-achievement-task"; names: string[] }
   | {

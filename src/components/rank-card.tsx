@@ -18,6 +18,8 @@ type RankCardProps = Rank & {
   verifiedItemNames: Set<string>;
   canEditVerification: boolean;
   onToggleVerification: (itemName: string) => void;
+  whatCountsIds: Set<string>;
+  onShowAlternatives: (key: string) => void;
 };
 
 export const RankCard: React.FC<RankCardProps> = ({
@@ -36,6 +38,8 @@ export const RankCard: React.FC<RankCardProps> = ({
   verifiedItemNames,
   canEditVerification,
   onToggleVerification,
+  whatCountsIds,
+  onShowAlternatives,
 }) => {
   // Ranks are cumulative, so "progress" (prior ranks met, this one isn't
   // yet) can only ever be true for a single rank at a time — the next one
@@ -114,6 +118,11 @@ export const RankCard: React.FC<RankCardProps> = ({
               isManuallyVerified={isManuallyVerified}
               canEditVerification={canEditVerification}
               onToggleVerification={() => onToggleVerification(item.name)}
+              onShowAlternatives={
+                whatCountsIds.has(key)
+                  ? () => onShowAlternatives(key)
+                  : undefined
+              }
             />
           );
         })}

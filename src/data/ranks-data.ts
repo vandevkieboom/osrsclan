@@ -195,6 +195,7 @@ export const ranks: Rank[] = [
           checks: [
             {
               type: "collection-any-of",
+              label: "Helm",
               primary: { type: "collection-item", names: ["Blood moon helm"] },
               alternatives: [
                 { type: "collection-item", names: ["Helm of neitiznot"] },
@@ -208,6 +209,7 @@ export const ranks: Rank[] = [
             },
             {
               type: "collection-any-of",
+              label: "Body",
               primary: {
                 type: "collection-item",
                 names: ["Blood moon chestplate"],
@@ -224,6 +226,7 @@ export const ranks: Rank[] = [
             },
             {
               type: "collection-any-of",
+              label: "Legs",
               primary: {
                 type: "collection-item",
                 names: ["Blood moon tassets"],
@@ -239,6 +242,7 @@ export const ranks: Rank[] = [
             },
             {
               type: "collection-any-of",
+              label: "Weapon",
               primary: {
                 type: "collection-item",
                 names: ["Dual macuahuitl"],
@@ -272,6 +276,7 @@ export const ranks: Rank[] = [
           checks: [
             {
               type: "collection-any-of",
+              label: "Helm",
               primary: { type: "collection-item", names: ["Blue moon helm"] },
               alternatives: [
                 { type: "collection-item", names: ["Ahrim's hood"] },
@@ -281,6 +286,7 @@ export const ranks: Rank[] = [
             },
             {
               type: "collection-any-of",
+              label: "Body",
               primary: {
                 type: "collection-item",
                 names: ["Blue moon chestplate"],
@@ -293,6 +299,7 @@ export const ranks: Rank[] = [
             },
             {
               type: "collection-any-of",
+              label: "Legs",
               primary: {
                 type: "collection-item",
                 names: ["Blue moon tassets"],

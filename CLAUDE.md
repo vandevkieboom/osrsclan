@@ -169,6 +169,40 @@ bot process (`api/_lib/stream-announce.ts`, routed through
 - Bot needs in the announcement channel: View Channel, Send Messages, Embed
   Links, Read Message History, and permission to mention @Broadcasts.
 
+## "What counts?" panel on the ranks page (2026-12-05)
+
+Members couldn't tell which items count as alternatives (a Noxious halberd for
+the Abyssal whip tile, Torva for Blood moon armour) without reading the code.
+A "What Counts?" button in the ranks toolbar opens a drawer
+(`components/what-counts-panel.tsx`, full-screen sheet on mobile) listing them
+per rank, with search and rank filter chips. Designed in Claude Design first.
+
+- **Built from `ranks-data.ts`, never typed out** (`services/what-counts.ts`),
+  so adding an alternative to a check shows up in the panel with no other
+  change. Three card shapes: main way + alternatives (`collection-any-of`,
+  `collection-any-group`), "need N of these" pools, and per-slot armour
+  (`collection-all-checks`, `collection-piece-types`). The slot names of the
+  moon armour sets come from an optional display-only `label` on
+  `collection-any-of`.
+- **"How it's checked"**, at the end of each rank: tiles whose check isn't the
+  item in their name (Amulet of fury = 85 Crafting, Bandos godsword = hilt +
+  shards, admin-verified tiles). Tiles whose name already says what's checked
+  are left out ("2/4 Zenyte shards", "3/3 Torva armour"). It replaced a
+  plain-text list at the bottom the user found ugly; kept under its own
+  heading because those aren't alternatives.
+- **Tile names link to the panel**: tiles with an entry get a dotted
+  underline, and clicking the name opens the drawer at that entry with a
+  short glow. Nothing else was added to the rank cards on purpose (the user
+  wanted no extra clutter there).
+- Items the loaded player owns are highlighted green in the panel.
+- **Wiki icon names are case-sensitive** ("Blood_Moon_helm",
+  "Scythe_of_Vitur"); `WIKI_ICON_NAMES` holds the ones that differ from the
+  collection-log name. A missing icon just hides.
+- **Tried and reverted:** a "Counts via <item>" tooltip on the ~ badge. The
+  user found it too much. Note that no corner-badge tooltip (✓, ~, 2/3) has
+  ever shown: `.item-status` has `pointer-events: none`, so its existing
+  `data-tooltip` text is dead.
+
 ## Tile icons and item requirements (AND/OR item conditions)
 
 Two related additions, written 2026-09-06, reviewed and bug-fixed before
