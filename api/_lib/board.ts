@@ -1,5 +1,63 @@
-import { del } from "@vercel/blob";
+import { del, list } from "@vercel/blob";
 import { sql } from "./db.js";
+
+// Every proof screenshot, from the plugin (api/board.ts) and from website
+// uploads (src/services/board.ts), is stored under this prefix.
+const PROOF_PREFIX = "proofs/";
+
+/** Deletes proof screenshots by URL. Chunked: one del() with every proof of
+ * a busy event in it is an oversized request. URLs that aren't Blob URLs
+ * (dev placeholders) are skipped. */
+export async function deleteProofBlobs(urls: string[]): Promise<void> {
+  const blobUrls = urls.filter((u) => u.includes(".blob.vercel-storage.com/"));
+  for (let i = 0; i < blobUrls.length; i += 500) {
+    await del(blobUrls.slice(i, i + 500));
+  }
+}
+
+/**
+ * Deletes every screenshot under proofs/, whether or not a submission still
+ * points at it. Used when every submission is being wiped anyway.
+ *
+ * Listing the store, rather than only deleting the URLs in `submissions`,
+ * is what catches orphans: deleting a tile or team cascades its submissions
+ * away in Postgres, and until 2026-12 nothing deleted their screenshots.
+ * 698 MB of a September event's proofs sat in the store that way, with no
+ * row left pointing at them, so a reset that only read `submissions` found
+ * nothing to delete.
+ */
+export async function deleteAllProofBlobs(): Promise<number> {
+  let deleted = 0;
+  let cursor: string | undefined;
+  do {
+    const page = await list({ prefix: PROOF_PREFIX, cursor, limit: 1000 });
+    await deleteProofBlobs(page.blobs.map((b) => b.url));
+    deleted += page.blobs.length;
+    cursor = page.hasMore ? page.cursor : undefined;
+  } while (cursor);
+  return deleted;
+}
+
+/**
+ * For deleting a tile or team: its submissions are removed by ON DELETE
+ * CASCADE, so their screenshots must be deleted here or they're orphaned
+ * forever. Runs after the database delete and never fails the request: a
+ * leftover screenshot costs storage, a failed delete button costs the admin.
+ * "Start fresh bingo" (deleteAllProofBlobs) removes anything missed.
+ */
+export async function deleteProofBlobsBestEffort(
+  urls: string[],
+  context: string,
+): Promise<void> {
+  try {
+    await deleteProofBlobs(urls);
+  } catch (err) {
+    console.error(
+      `${context}: could not delete ${urls.length} proof screenshot(s); "Start fresh bingo" will remove them`,
+      err,
+    );
+  }
+}
 
 export interface BoardConfigRow {
   name: string;
@@ -171,10 +229,9 @@ export function pollCacheFallbackSeconds(bingoActive: boolean): number {
  * Proof screenshots live in Vercel Blob, not the database (see uploadProof
  * in api/board.ts) — deleting only the submissions rows would leave every
  * old image sitting in storage, still publicly reachable at its URL,
- * forever. So this reads every proof_url and deletes the blobs *before*
- * touching the database: if blob deletion fails partway, the submissions
- * rows are still there to retry against, rather than the rows being gone
- * with no record of which blobs still need cleaning up.
+ * forever. So this deletes every blob under proofs/ *before* touching the
+ * database, orphans included (see deleteAllProofBlobs): if blob deletion
+ * fails partway, the reset errors and can simply be pressed again.
  *
  * After wiping, immediately re-seeds every current team member's baseline
  * for every active xp/kc goal from their hiscores reading right now (see
@@ -187,16 +244,7 @@ export function pollCacheFallbackSeconds(bingoActive: boolean): number {
  * existing rows, so this logs rather than silently swallowing the failure.
  */
 export async function resetBingoProgress(): Promise<void> {
-  const proofRows = await sql`
-    SELECT proof_url FROM submissions WHERE proof_url IS NOT NULL`;
-  const proofUrls = proofRows
-    .map((r) => r.proof_url as string)
-    .filter(Boolean);
-  // Chunked: a single del() with every proof of a busy event in it is one
-  // oversized request, and a failure partway would give no hint how far it got.
-  for (let i = 0; i < proofUrls.length; i += 500) {
-    await del(proofUrls.slice(i, i + 500));
-  }
+  await deleteAllProofBlobs();
 
   await sql.transaction([
     sql`DELETE FROM submissions`,

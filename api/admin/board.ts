@@ -2,6 +2,8 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { sql } from "../_lib/db.js";
 import { requireAdmin } from "../_lib/auth.js";
 import {
+  deleteAllProofBlobs,
+  deleteProofBlobsBestEffort,
   fetchWomStatsByRsnKey,
   getOrCreateBoardConfig,
   invalidateBoardConfigMemo,
@@ -350,7 +352,15 @@ async function deleteTile(req: VercelRequest, res: VercelResponse) {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
+  // The tile's submissions go with it (ON DELETE CASCADE); their screenshots
+  // have to be deleted here or they stay in storage forever.
+  const proofs = await sql`
+    SELECT proof_url FROM submissions WHERE tile_id = ${id} AND proof_url IS NOT NULL`;
   await sql`DELETE FROM tiles WHERE id = ${id}`;
+  await deleteProofBlobsBestEffort(
+    proofs.map((r) => r.proof_url as string),
+    "deleteTile",
+  );
   res.status(200).json({ ok: true });
 }
 
@@ -358,6 +368,16 @@ async function deleteTile(req: VercelRequest, res: VercelResponse) {
 // single-tile delete request can never silently wipe the whole board.
 async function deleteAllTiles(res: VercelResponse) {
   await sql`DELETE FROM tiles`;
+  // Every submission is gone with the tiles, so every proof screenshot goes
+  // too, including orphans from earlier deletes.
+  try {
+    await deleteAllProofBlobs();
+  } catch (err) {
+    console.error(
+      'deleteAllTiles: could not delete proof screenshots; "Start fresh bingo" will remove them',
+      err,
+    );
+  }
   res.status(200).json({ ok: true });
 }
 

@@ -137,6 +137,22 @@ The button's channel was renamed from #set-your-rsn to #member-verification
 (the old verification channel was retired); the bot uses channel ids, so
 renames need no code change.
 
+## Deleting tiles or teams deletes their screenshots (2026-12-07)
+
+Submissions are removed by `ON DELETE CASCADE` when a tile or team is
+deleted, and nothing deleted their screenshots: after the September bingo
+the teams were deleted, `submissions` was empty, and 698 MB of proofs sat in
+Blob with no row pointing at them, so "Start fresh bingo" (which only read
+`submissions`) found nothing to delete. Now (`api/_lib/board.ts`):
+
+- **"Start fresh bingo" and "delete all tiles"** list the store and delete
+  everything under `proofs/` (`deleteAllProofBlobs`), orphans included.
+- **Deleting one tile or team** deletes its submissions' screenshots after
+  the database delete, best effort (`deleteProofBlobsBestEffort`): a failure
+  is logged, never fails the button, and the next reset cleans it up.
+
+Keep every proof under `proofs/`; anything outside it survives a reset.
+
 ## Stream announcements: only Old School RuneScape (2026-10-17)
 
 Some clan streamers also stream other games, and Streamcord (the bot that

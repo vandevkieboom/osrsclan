@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { sql } from "../_lib/db.js";
 import { requireAdmin, discordAvatarUrl } from "../_lib/auth.js";
 import { notifyBoardChanged } from "../_lib/board-cache.js";
+import { deleteProofBlobsBestEffort } from "../_lib/board.js";
 import { withErrorHandling } from "../_lib/handler.js";
 
 // Matches api/board.ts's ACCENT_PALETTE — used only to pick a sensible
@@ -195,7 +196,15 @@ async function deleteTeam(req: VercelRequest, res: VercelResponse) {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
+  // The team's submissions go with it (ON DELETE CASCADE); their screenshots
+  // have to be deleted here or they stay in storage forever.
+  const proofs = await sql`
+    SELECT proof_url FROM submissions WHERE team_id = ${id} AND proof_url IS NOT NULL`;
   await sql`DELETE FROM teams WHERE id = ${id}`;
+  await deleteProofBlobsBestEffort(
+    proofs.map((r) => r.proof_url as string),
+    "deleteTeam",
+  );
   res.status(200).json({ ok: true });
 }
 
