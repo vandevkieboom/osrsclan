@@ -122,6 +122,34 @@ website RSN along, so the joins/leaves matching after it, and the button's
 duplicate check, keep finding them. Skipped (and reported) when the old name
 matches several members or the new one is already taken.
 
+**2026-12-19, three fixes to that:**
+
+- **The website RSN moves by itself** (`renameWebsiteProfile`): the profile
+  whose RSN is the old name (rsnKey match) gets the new one, whether or not
+  the member was found in the server. It used to move only together with the
+  Discord nickname, so anyone the search missed kept the old name on the site,
+  and the bingo's xp/kc refresh (which looks the profile RSN up in the WOM
+  group, which only has the new name) stopped counting for them. Several
+  profiles with the old name, or another with the new one → none touched,
+  reported. After a nickname change a profile is otherwise only filled when
+  its RSN is empty, never overwritten.
+- **#name-changes lists every approved change**, one line
+  (`**old** → **new** · member`), including people not in the server, so the
+  clan can see who is who; #logging only ever had the ones the bot acted on.
+  Channel id in `NAME_CHANGES_CHANNEL_ID`. Lines already in the channel's
+  messages from the last 3 days are skipped, since the 26h window overlaps;
+  an unreadable channel posts nothing and says so in #logging. The bot needs
+  View Channel, Send Messages and Read Message History there. Once a day is
+  the user's choice (2026-12-19): an external 15-minute scheduler was
+  discussed and declined as one more thing to maintain for a few renames a
+  week. WOM can't notify us; it only pushes events to its own Discord bot.
+- **Every member in a log line also shows their username as text**
+  (`memberTag`): with mentions not pinging, Discord rendered most of them as
+  "@unknown-user" in #logging.
+- **Verify lines say "used Verify: nickname X → Y"**, never "changed their
+  name": members read those as in-game name changes, which are the sync's ✏️
+  lines and #name-changes.
+
 **Slash commands `/rank [rsn]` and `/profile [rsn]`** (`handleCommand`),
 registered once with `pnpm discord:register-commands` (re-run after changing
 a command's name or options). With no name they use the caller's nickname.

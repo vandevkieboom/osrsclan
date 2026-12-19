@@ -114,7 +114,7 @@ interface Interaction {
   member?: {
     nick?: string | null;
     roles: string[];
-    user: { id: string };
+    user: { id: string; username?: string };
   };
   data?: {
     custom_id?: string;
@@ -458,12 +458,12 @@ async function processRsn(
   const guildId = interaction.guild_id!;
   const member = interaction.member!;
   const userId = member.user.id;
-  const who = `<@${userId}>`;
+  const who = memberTag(member.user);
   const role = `the ${roleTag(MEMBER_ROLE_ID)} role`;
 
   if (await isNameTaken(guildId, userId, typed)) {
     log.push(
-      `⛔ ${who} tried to change their name to **${typed}**, but someone else already uses that name. Refused.`,
+      `⛔ ${who} used Verify with **${typed}**, but someone else already uses that name. Refused.`,
     );
     return `Someone else in this server already uses **${typed}**. If that really is your name, contact a mod.`;
   }
@@ -527,10 +527,13 @@ async function processRsn(
 
   const hasRole = member.roles.includes(MEMBER_ROLE_ID);
   let grantedNow = false;
+  // "used Verify", never "changed their name": that reads like an in-game
+  // name change, which is the daily sync's ✏️ line and #name-changes. Here a
+  // member typed a name into the button.
   const changed =
     member.nick && member.nick !== rsn
-      ? `${who} changed their name from **${member.nick}** to **${rsn}**`
-      : `${who} set their name to **${rsn}**`;
+      ? `${who} used Verify: nickname **${member.nick}** → **${rsn}**`
+      : `${who} used Verify: nickname **${rsn}**`;
   // The #logging line: what happened to their name and the member role.
   let entry: string;
   if (clan === undefined) {
@@ -929,6 +932,14 @@ function roleTag(roleId: string): string {
   return `<@&${roleId}>`;
 }
 
+// A member in a message: their mention, with their Discord username as plain
+// text. A mention only shows a name when the reader's Discord app already has
+// that member loaded; in #logging most of them read "@unknown-user" (seen
+// 2026-12-19), which made the log unreadable without clicking each one.
+function memberTag(user: { id: string; username?: string }): string {
+  return user.username ? `<@${user.id}> (\`${user.username}\`)` : `<@${user.id}>`;
+}
+
 const CLAN_ROLE_NAMES: Record<string, string> = {
   [MEMBER_ROLE_ID]: "Time Served",
   ...RANK_ROLES,
@@ -995,6 +1006,12 @@ async function findTrustedMembers(rsn: string): Promise<GuildMember[]> {
 }
 
 export async function postLog(lines: string[]) {
+  await postLines(LOG_CHANNEL_ID, "#logging", lines);
+}
+
+// Posts the lines in as few messages as fit, mentioning people without
+// pinging them.
+async function postLines(channelId: string, channelName: string, lines: string[]) {
   // Discord caps a message at 2000 characters.
   const messages: string[] = [];
   for (const line of lines) {
@@ -1006,13 +1023,13 @@ export async function postLog(lines: string[]) {
     }
   }
   for (const content of messages) {
-    const r = await botFetch(`/channels/${LOG_CHANNEL_ID}/messages`, {
+    const r = await botFetch(`/channels/${channelId}/messages`, {
       method: "POST",
       // Name people with a mention but don't ping them.
       body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
     });
     if (!r.ok) {
-      console.error(`Posting in #logging failed: ${r.status} ${await r.text()}`);
+      console.error(`Posting in ${channelName} failed: ${r.status} ${await r.text()}`);
     }
   }
 }
@@ -1045,7 +1062,7 @@ async function grantJoinerRole(name: string, log: string[]): Promise<boolean> {
   );
   if (!r.ok) {
     log.push(
-      `⚠️ **${name}** joined the clan, but I couldn't give <@${member.user.id}> the ${roleTag(MEMBER_ROLE_ID)} role.`,
+      `⚠️ **${name}** joined the clan, but I couldn't give ${memberTag(member.user)} the ${roleTag(MEMBER_ROLE_ID)} role.`,
     );
     return false;
   }
@@ -1056,7 +1073,7 @@ async function grantJoinerRole(name: string, log: string[]): Promise<boolean> {
     `${name} joined the clan (Wise Old Man)`,
   );
   log.push(
-    `🔺 **${name}** joined the clan: gave the ${roleTag(MEMBER_ROLE_ID)} role to <@${member.user.id}>` +
+    `🔺 **${name}** joined the clan: gave the ${roleTag(MEMBER_ROLE_ID)} role to ${memberTag(member.user)}` +
       (guest === "done" ? ` and removed ${roleTag(GUEST_ROLE_ID)}.` : ".") +
       (guest === "failed"
         ? ` I couldn't remove ${roleTag(GUEST_ROLE_ID)}; remove it by hand.`
@@ -1116,7 +1133,7 @@ async function removeLeaverRoles(
 
   const exists = await existsOnHiscores(name);
   if (exists !== true) {
-    const mentions = members.map((m) => `<@${m.user.id}>`).join(", ");
+    const mentions = members.map((m) => memberTag(m.user)).join(", ");
     const candidates =
       sameSyncJoiners.length > 0
         ? ` Joined in the same sync: ${sameSyncJoiners.map((n) => `**${n}**`).join(", ")}.`
@@ -1152,7 +1169,7 @@ async function removeLeaverRoles(
         ? "unchanged"
         : await setGuestRole(GUILD_ID, member, true, `${name} left the clan (Wise Old Man)`);
       log.push(
-        `🔻 **${name}** left the clan: removed ${done.join(", ")} from <@${member.user.id}>` +
+        `🔻 **${name}** left the clan: removed ${done.join(", ")} from ${memberTag(member.user)}` +
           (guest === "done" ? ` and gave them ${roleTag(GUEST_ROLE_ID)}.` : ".") +
           (guest === "failed"
             ? ` I couldn't give them ${roleTag(GUEST_ROLE_ID)}; give it by hand.`
@@ -1161,7 +1178,7 @@ async function removeLeaverRoles(
     }
     if (failed.length > 0) {
       log.push(
-        `⚠️ **${name}** left the clan, but I couldn't remove ${failed.join(", ")} from <@${member.user.id}>.`,
+        `⚠️ **${name}** left the clan, but I couldn't remove ${failed.join(", ")} from ${memberTag(member.user)}.`,
       );
     }
   }
@@ -1192,29 +1209,106 @@ async function fetchRecentNameChanges(since: number): Promise<WomNameChange[]> {
     .reverse();
 }
 
-// Moves a member's nickname (and website RSN) along with an in-game name
-// change, so the joins/leaves matching after it, and the duplicate check on
-// the button, keep finding them.
-async function applyNameChange(
+/**
+ * Moves the RSN on the website profile that has the old name along with an
+ * in-game name change, whether or not the member is found in the server.
+ * Before this the profile only moved with the Discord nickname, so anyone
+ * the server search missed kept their old name on the site - and the bingo's
+ * xp/kc tracking, `/rank` and `/profile` look that name up on WOM, which only
+ * knows the new one. Left alone (and reported) when several profiles have the
+ * old name or another one already has the new name, the same uniqueness the
+ * settings page and the Verify button keep.
+ */
+async function renameWebsiteProfile(
   change: WomNameChange,
   log: string[],
 ): Promise<boolean> {
   const { oldName, newName } = change;
+  const oldKey = rsnKey(oldName);
+  const newKey = rsnKey(newName);
+  try {
+    // The key is rsnKey in SQL, as in isRsnLinkedElsewhere.
+    const rows = (await sql`
+      SELECT id, runescape_name, key FROM (
+        SELECT id, runescape_name,
+          lower(btrim(regexp_replace(runescape_name, '[-_[:space:]]+', ' ', 'g'))) AS key
+        FROM users
+      ) u
+      WHERE key IN (${oldKey}, ${newKey})`) as {
+      id: number;
+      runescape_name: string;
+      key: string;
+    }[];
+    const withOld = rows.filter((r) => r.key === oldKey);
+    // A capitalisation-only change has the same key for both names.
+    const withNew = rows.filter((r) => r.key === newKey && newKey !== oldKey);
+    if (withOld.length === 0) return false;
+    if (withOld.length > 1) {
+      log.push(
+        `⚠️ **${oldName}** changed their name to **${newName}**, but ${withOld.length} website profiles have ${oldName}, so I updated none of them.`,
+      );
+      return false;
+    }
+    if (withNew.length > 0) {
+      log.push(
+        `⚠️ **${oldName}** changed their name to **${newName}**, but another website profile already has ${newName}, so I left theirs on ${oldName}.`,
+      );
+      return false;
+    }
+    if (withOld[0].runescape_name === newName) return false;
+    await sql`UPDATE users SET runescape_name = ${newName} WHERE id = ${withOld[0].id}`;
+    return true;
+  } catch (err) {
+    console.error("Renaming the website profile failed:", err);
+    log.push(
+      `⚠️ **${oldName}** changed their name to **${newName}**, but I couldn't update their website profile.`,
+    );
+    return false;
+  }
+}
+
+/**
+ * Moves the website RSN and the member's nickname along with an in-game name
+ * change, so the joins/leaves matching after it, and the duplicate check on
+ * the button, keep finding them. Returns whether the nickname changed, and
+ * the server member it is about when that is clear, for #name-changes.
+ */
+async function applyNameChange(
+  change: WomNameChange,
+  log: string[],
+): Promise<{ renamed: boolean; member: GuildMember | null }> {
+  const { oldName, newName } = change;
+  const siteRenamed = await renameWebsiteProfile(change, log);
+  // Every way the nickname is left alone below still reports the profile.
+  const siteOnly = () => {
+    if (siteRenamed) {
+      log.push(
+        `✏️ **${oldName}** changed their name to **${newName}**: updated their website profile.`,
+      );
+    }
+  };
+
   const members = await findTrustedMembers(oldName);
-  // Not in the server, or already renamed (a re-run, or they did it).
-  if (members.length === 0) return false;
+  if (members.length === 0) {
+    siteOnly();
+    // Not in the server, or already renamed (a re-run, or they used Verify).
+    const now = await findTrustedMembers(newName).catch(() => []);
+    return { renamed: false, member: now.length === 1 ? now[0] : null };
+  }
   if (members.length > 1) {
     log.push(
       `⚠️ **${oldName}** changed their name to **${newName}**, but ${members.length} people in the server are called ${oldName}, so I renamed nobody.`,
     );
-    return false;
+    siteOnly();
+    return { renamed: false, member: null };
   }
   const [member] = members;
   if ((await findMembersNamed(newName)).some((m) => m.user.id !== member.user.id)) {
     log.push(
-      `⚠️ **${oldName}** changed their name to **${newName}**, but someone else in the server already uses that name, so I left <@${member.user.id}>'s nickname alone.`,
+      `⚠️ **${oldName}** changed their name to **${newName}**, but someone else in the server already uses that name, so I left ${memberTag(member.user)}'s nickname alone.`,
     );
-    return false;
+    siteOnly();
+    return { renamed: false, member };
   }
 
   const r = await botFetch(
@@ -1224,17 +1318,65 @@ async function applyNameChange(
   );
   if (!r.ok) {
     log.push(
-      `⚠️ **${oldName}** changed their name to **${newName}**, but I couldn't change <@${member.user.id}>'s nickname.`,
+      `⚠️ **${oldName}** changed their name to **${newName}**, but I couldn't change ${memberTag(member.user)}'s nickname.`,
     );
-    return false;
+    siteOnly();
+    return { renamed: false, member };
   }
-  await sql`UPDATE users SET runescape_name = ${newName} WHERE discord_id = ${member.user.id}`.catch(
+  // A profile without an RSN yet gets the new one, as a login would fill it
+  // from the nickname. One with another RSN is left alone: it was chosen on
+  // purpose, and renameWebsiteProfile already moved the one with the old name.
+  await sql`UPDATE users SET runescape_name = ${newName}
+    WHERE discord_id = ${member.user.id} AND coalesce(runescape_name, '') = ''`.catch(
     (err) => console.error("Saving renamed RSN failed:", err),
   );
   log.push(
-    `✏️ **${oldName}** changed their name to **${newName}**: updated <@${member.user.id}>'s nickname.`,
+    `✏️ **${oldName}** changed their name to **${newName}**: updated ${memberTag(member.user)}'s nickname${siteRenamed ? " and website profile" : ""}.`,
   );
-  return true;
+  return { renamed: true, member };
+}
+
+// #name-changes: every in-game name change WOM approved, one line each, so the
+// clan can keep track of who is who; #logging only has the ones the bot acted
+// on.
+const NAME_CHANGES_CHANNEL_ID = "1583928605778649138";
+// How far back #name-changes is read to skip changes already listed: the
+// daily window overlaps the previous run's by design. Short, so a player who
+// later changes back and forth again is still listed.
+const NAME_CHANGES_DEDUPE_MS = 3 * 24 * 60 * 60 * 1000;
+
+function nameChangeKey(change: WomNameChange): string {
+  return `**${change.oldName}** → **${change.newName}**`;
+}
+
+// Lists the changes in #name-changes, skipping ones already there. Nothing
+// is posted when the channel can't be read: listing everything twice would be
+// worse than listing it a day late. Returns how many were posted.
+async function postNameChanges(
+  changes: { change: WomNameChange; member: GuildMember | null }[],
+  log: string[],
+): Promise<number> {
+  if (changes.length === 0) return 0;
+  const r = await botFetch(`/channels/${NAME_CHANGES_CHANNEL_ID}/messages?limit=100`);
+  if (!r.ok) {
+    console.error(`Reading #name-changes failed: ${r.status} ${await r.text()}`);
+    log.push(
+      `⚠️ I couldn't read <#${NAME_CHANGES_CHANNEL_ID}>, so ${changes.length} name change(s) weren't listed there. They will be tomorrow if they're still recent; check I can see the channel, send messages and read its history.`,
+    );
+    return 0;
+  }
+  const cutoff = Date.now() - NAME_CHANGES_DEDUPE_MS;
+  const listed = ((await r.json()) as { content: string; timestamp: string }[])
+    .filter((m) => Date.parse(m.timestamp) >= cutoff)
+    .map((m) => m.content)
+    .join("\n");
+  const lines = changes
+    .filter(({ change }) => !listed.includes(nameChangeKey(change)))
+    .map(({ change, member }) =>
+      member ? `${nameChangeKey(change)} · ${memberTag(member.user)}` : nameChangeKey(change),
+    );
+  await postLines(NAME_CHANGES_CHANNEL_ID, "#name-changes", lines);
+  return lines.length;
 }
 
 /**
@@ -1270,9 +1412,13 @@ export async function syncClanRoles(res: VercelResponse) {
   let removed = 0;
 
   // First, so the joins and leaves below find people under their new name.
+  const applied: { change: WomNameChange; member: GuildMember | null }[] = [];
   for (const change of nameChanges) {
-    if (await applyNameChange(change, log)) renamed++;
+    const { renamed: nickChanged, member } = await applyNameChange(change, log);
+    if (nickChanged) renamed++;
+    applied.push({ change, member });
   }
+  const listed = await postNameChanges(applied, log);
 
   if (joiners.length > MASS_CHANGE_LIMIT) {
     log.push(
@@ -1302,6 +1448,7 @@ export async function syncClanRoles(res: VercelResponse) {
   if (log.length > 0) await postLog(log);
   res.status(200).json({
     nameChanges: nameChanges.length,
+    listed,
     renamed,
     joiners: joiners.length,
     granted,
