@@ -45,7 +45,7 @@ function classifyCompetition(
 
 /**
  * The clan also creates WOM competitions for purposes other than a public
- * SOTW/BOTW — most notably one per bingo, used purely to eyeball xp/kc
+ * weekly event — most notably one per bingo, used purely to eyeball xp/kc
  * movement on WOM's own site. The bingo board's own xp/kc tiles never read
  * this (they come from bulk-hiscores against a baseline set at reset, not
  * from any competition object), so a bingo-tracking competition existing has
@@ -53,15 +53,23 @@ function classifyCompetition(
  * `!event` as if it were a real event with "official" top-3 standings, which
  * it isn't; nobody is actually competing in it.
  *
- * A positive match rather than an exclude list on purpose: "contains SOTW or
- * BOTW" only ever matches the clan's actual naming convention for real
- * events (confirmed - every one so far is titled "<thing> - SOTW/BOTW (date
- * range)"), so anything named for another purpose is excluded automatically,
- * without this needing to know every non-event name in advance the way an
- * exclude-"bingo" check would.
+ * A positive match rather than an exclude list on purpose: the clan titles
+ * every real event "<thing> - SOTW/BOTW/ROTW (date range)", so anything named
+ * for another purpose is excluded automatically, without this needing to know
+ * every non-event name in advance the way an exclude-"bingo" check would.
+ *
+ * Matches any "<letter>OTW" rather than a fixed list: the first Raid of the
+ * Week (ROTW, Dec 2026) was silently hidden from the site and !event because
+ * only SOTW and BOTW were listed here.
+ *
+ * Returns the label itself ("ROTW"), or null for a non-event competition.
  */
+function weeklyEventLabel(title: string): string | null {
+  return /\b[a-z]otw\b/i.exec(title)?.[0].toUpperCase() ?? null;
+}
+
 function isRealCompetition(title: string): boolean {
-  return /\b(sotw|botw)\b/i.test(title);
+  return weeklyEventLabel(title) !== null;
 }
 
 export default withErrorHandling(async function handler(req, res) {
@@ -250,9 +258,17 @@ export default withErrorHandling(async function handler(req, res) {
     // for this — that list already has to stay in sync between the website
     // and the plugin for tile icons, and a third copy is a third place to
     // drift.
-    const competitions = (details.filter(Boolean) as Array<{ metric: string }>).map(
-      (c) => ({ ...c, metricType: isSkillMetric(c.metric) ? "xp" : "kc" }),
-    );
+    //
+    // `label` likewise: the plugin shows it as is, so a new kind of weekly
+    // event needs no plugin release. Taken from the title, since the metric
+    // can't tell a raid from a boss.
+    const competitions = (
+      details.filter(Boolean) as Array<{ metric: string; title: string }>
+    ).map((c) => ({
+      ...c,
+      metricType: isSkillMetric(c.metric) ? "xp" : "kc",
+      label: weeklyEventLabel(c.title),
+    }));
 
     // targets.length > 0 but every detail fetch failed (a WOM blip, a
     // timeout) is a fetch failure, not "zero competitions" — the list step
