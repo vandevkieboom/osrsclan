@@ -93,18 +93,16 @@ function SubmissionRow({
     !sub.itemRequirementsStatus &&
     sub.tileItemIds.length > 0;
   // Same rule as the player's upload form (see TileDetailPanel): on a plain
-  // tile the item doesn't matter, so there is nothing to pick.
+  // tile the item is only information and can stay empty.
   const needsItem = isUniqueItemTile || sub.itemRequirementsStatus !== null;
-  const options = needsItem
-    ? buildItemOptions(
-        {
-          itemRequirementsStatus: sub.itemRequirementsStatus,
-          itemIds: sub.tileItemIds,
-          usedUpItemIds: sub.alreadyApprovedItemIds,
-        },
-        itemName,
-      )
-    : [];
+  const options = buildItemOptions(
+    {
+      itemRequirementsStatus: sub.itemRequirementsStatus,
+      itemIds: sub.tileItemIds,
+      usedUpItemIds: isUniqueItemTile ? sub.alreadyApprovedItemIds : [],
+    },
+    itemName,
+  );
   const picked = options.find((o) => o.itemId === itemId);
   const isFixingApproval = sub.status === "approved";
 
@@ -143,12 +141,12 @@ function SubmissionRow({
           </div>
         )}
       </div>
-      {needsItem && (
+      {options.length > 0 && (
         <ItemSelect
           options={options}
           value={itemId}
           onChange={setItemId}
-          placeholder="Which item?"
+          placeholder={needsItem ? "Which item?" : "Which item? (optional)"}
           className="admin-select bingo-admin-item-select"
         />
       )}

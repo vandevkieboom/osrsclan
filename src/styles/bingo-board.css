@@ -222,6 +222,11 @@
   color: #b3a5a3;
 }
 
+.bingo-detail-contributor-item--unknown {
+  color: #7a655f;
+  font-style: italic;
+}
+
 .bingo-detail-contributor-ts {
   font-size: 10px;
   color: #7a655f;

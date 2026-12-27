@@ -27,14 +27,16 @@ export function TileDetailPanel({
 }) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  // Which item this screenshot shows. Only asked for where that decides whether
+  // Which item this screenshot shows. Required only where that decides whether
   // it counts: advanced requirements, or each item only once. On a plain tile
   // just the amount matters, and a valid drop may not even be on the list (a
-  // DT2 gold ring).
+  // DT2 gold ring), so there it can be left empty.
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+  const hasItemList =
+    !!tile && tile.goalKind === "item" && tile.itemIds.length > 0;
   const needsItemPick =
-    !!tile && (!!tile.itemRequirementsStatus || !!tile.approvedItemIds);
-  const itemName = useItemNames(needsItemPick);
+    hasItemList && (!!tile.itemRequirementsStatus || !!tile.approvedItemIds);
+  const itemName = useItemNames(hasItemList);
 
   // A newly selected tile shouldn't carry over the previous tile's pending
   // (unsubmitted) screenshot choice.
@@ -76,7 +78,7 @@ export function TileDetailPanel({
     setPreviewUrl(file ? URL.createObjectURL(file) : null);
   }
 
-  const itemOptions = needsItemPick
+  const itemOptions = hasItemList
     ? buildItemOptions(
         {
           itemRequirementsStatus: tile.itemRequirementsStatus,
@@ -233,11 +235,13 @@ export function TileDetailPanel({
                     <div className="bingo-detail-contributor-name">
                       {p.submittedBy ?? "Unknown"}
                     </div>
-                    {/* Not on a plain tile: only the plugin's uploads have an
-                        item there, which made the others look incomplete. */}
-                    {needsItemPick && p.itemId !== null && (
-                      <div className="bingo-detail-contributor-item">
-                        {itemName(p.itemId)}
+                    {hasItemList && (
+                      <div
+                        className={`bingo-detail-contributor-item${p.itemId === null ? " bingo-detail-contributor-item--unknown" : ""}`}
+                      >
+                        {p.itemId === null
+                          ? "Item not specified"
+                          : itemName(p.itemId)}
                       </div>
                     )}
                     <div className="bingo-detail-contributor-ts">
@@ -288,12 +292,16 @@ export function TileDetailPanel({
       ) : canSubmit ? (
         <div className="bingo-detail-submit">
           <div className="bingo-detail-section-label">SUBMIT PROOF</div>
-          {needsItemPick && (
+          {hasItemList && (
             <ItemSelect
               options={itemOptions}
               value={selectedItemId}
               onChange={setSelectedItemId}
-              placeholder="Which item does this show? *"
+              placeholder={
+                needsItemPick
+                  ? "Which item does this show? *"
+                  : "Which item is it? (optional)"
+              }
               className="bingo-detail-item-select"
             />
           )}

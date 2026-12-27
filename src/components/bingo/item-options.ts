@@ -11,7 +11,7 @@ export interface ItemOption {
 
 /**
  * The items a screenshot can be tagged with, for players and reviewers alike.
- * Only for tiles where the item decides whether it counts.
+ * Empty for a tile that lists no items at all.
  */
 export function buildItemOptions(
   tile: {
