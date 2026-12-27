@@ -465,6 +465,37 @@ select.bingo-admin-item-select {
   background: #1a0e0f;
 }
 
+/* Unique-items tiles: which ones the team has, and which it still needs. */
+.bingo-detail-qualifying-status {
+  position: relative;
+  display: inline-flex;
+}
+
+.bingo-detail-qualifying-status--needed .bingo-detail-qualifying-icon {
+  opacity: 0.65;
+}
+
+.bingo-detail-qualifying-status--have .bingo-detail-qualifying-icon {
+  border-color: #3fae5c;
+  background: #16351f;
+}
+
+.bingo-detail-qualifying-status--have::after {
+  content: "✓";
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #3fae5c;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 13px;
+  text-align: center;
+}
+
 .bingo-admin-req-hint {
   font-size: 10px;
   font-style: italic;

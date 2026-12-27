@@ -259,6 +259,7 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
     proofs: {
       id: number;
       status: "pending" | "approved" | "rejected" | "duplicate";
+      itemId: number | null;
       proofUrl: string;
       submittedBy: string | null;
       submittedByAvatarUrl: string | null;
@@ -302,6 +303,7 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
     current.proofs.push({
       id: row.id,
       status: isDuplicate ? "duplicate" : row.status,
+      itemId: row.item_id,
       proofUrl: row.proof_url,
       submittedBy:
         row.runescape_name ??

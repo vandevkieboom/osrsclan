@@ -181,6 +181,15 @@
   border: 1px solid #241d1d;
   border-radius: 6px;
   padding: 0.45rem 0.6rem;
+  /* A <button> that opens the screenshot. */
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bingo-detail-contributor:hover {
+  border-color: #3a2224;
 }
 
 .bingo-detail-contributor-avatar {
@@ -208,6 +217,11 @@
   color: var(--text-primary);
 }
 
+.bingo-detail-contributor-item {
+  font-size: 10.5px;
+  color: #b3a5a3;
+}
+
 .bingo-detail-contributor-ts {
   font-size: 10px;
   color: #7a655f;
@@ -231,6 +245,30 @@
   cursor: pointer;
   flex-shrink: 0;
   padding: 4px;
+}
+
+/* Same colours as the status labels in the list above the screenshots. */
+.bingo-detail-thumb--approved {
+  border: 2px solid #3fae5c;
+}
+
+.bingo-detail-thumb--pending {
+  border: 2px solid #d9a63a;
+}
+
+.bingo-detail-thumb--rejected {
+  border: 2px solid #c8372d;
+  opacity: 0.45;
+}
+
+.bingo-detail-thumb--duplicate {
+  border: 2px solid #6d6261;
+  opacity: 0.45;
+}
+
+.bingo-detail-thumb--rejected:hover,
+.bingo-detail-thumb--duplicate:hover {
+  opacity: 1;
 }
 
 .bingo-detail-submit {

@@ -34,7 +34,9 @@ export function TileDetailPanel({
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const needsItemPick =
     !!tile && (!!tile.itemRequirementsStatus || !!tile.approvedItemIds);
-  const itemName = useItemNames(canSubmit && needsItemPick);
+  const itemName = useItemNames(
+    needsItemPick || !!tile?.proofs.some((p) => p.itemId !== null),
+  );
 
   // A newly selected tile shouldn't carry over the previous tile's pending
   // (unsubmitted) screenshot choice.
@@ -125,9 +127,26 @@ export function TileDetailPanel({
           glance without needing the full breakdown a set-based tile gets. */}
       {isItemGoal && !tile.itemRequirementsStatus && tile.itemIds.length > 0 && (
         <div className="bingo-detail-qualifying-items">
-          {tile.itemIds.map((id) => (
-            <img key={id} src={itemIconUrl(id)} alt="" className="bingo-detail-qualifying-icon" />
-          ))}
+          {tile.itemIds.map((id) => {
+            // Only where each item counts once. On any other tile a check mark
+            // would wrongly say another one of the same can't be submitted.
+            if (!tile.approvedItemIds) {
+              return (
+                <img key={id} src={itemIconUrl(id)} alt="" className="bingo-detail-qualifying-icon" />
+              );
+            }
+            const have = tile.approvedItemIds.includes(id);
+            const label = `${itemName(id)}: ${have ? "done" : "still needed"}`;
+            return (
+              <span
+                key={id}
+                title={label}
+                className={`bingo-detail-qualifying-status bingo-detail-qualifying-status--${have ? "have" : "needed"}`}
+              >
+                <img src={itemIconUrl(id)} alt={label} className="bingo-detail-qualifying-icon" />
+              </span>
+            );
+          })}
         </div>
       )}
 
@@ -194,7 +213,13 @@ export function TileDetailPanel({
           {tile.proofs.length > 0 ? (
             <div className="bingo-detail-contributors">
               {tile.proofs.map((p) => (
-                <div key={p.id} className="bingo-detail-contributor">
+                <button
+                  key={p.id}
+                  type="button"
+                  className="bingo-detail-contributor"
+                  title="Open screenshot"
+                  onClick={() => onOpenLightbox(p.proofUrl)}
+                >
                   {p.submittedByAvatarUrl ? (
                     <img
                       src={p.submittedByAvatarUrl}
@@ -210,6 +235,11 @@ export function TileDetailPanel({
                     <div className="bingo-detail-contributor-name">
                       {p.submittedBy ?? "Unknown"}
                     </div>
+                    {p.itemId !== null && (
+                      <div className="bingo-detail-contributor-item">
+                        {itemName(p.itemId)}
+                      </div>
+                    )}
                     <div className="bingo-detail-contributor-ts">
                       {new Date(p.createdAt).toLocaleString()}
                     </div>
@@ -219,7 +249,7 @@ export function TileDetailPanel({
                   >
                     {p.status}
                   </span>
-                </div>
+                </button>
               ))}
             </div>
           ) : (
@@ -236,10 +266,11 @@ export function TileDetailPanel({
                   <img
                     key={p.id}
                     src={proofImageUrl(p.proofUrl, "thumb")}
-                    alt=""
+                    alt={`${p.submittedBy ?? "Unknown"}, ${p.status}`}
+                    title={`${p.submittedBy ?? "Unknown"}, ${p.status}`}
                     loading="lazy"
                     decoding="async"
-                    className="bingo-detail-thumb"
+                    className={`bingo-detail-thumb bingo-detail-thumb--${p.status}`}
                     onClick={() => onOpenLightbox(p.proofUrl)}
                   />
                 ))}

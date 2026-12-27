@@ -94,6 +94,7 @@ function placeholderTiles(teamId: number): BoardTile[] {
                     : status === "pending"
                       ? "pending"
                       : "approved",
+                itemId: null,
                 proofUrl: PLACEHOLDER_ICON,
                 submittedBy: "izJordy",
                 submittedByAvatarUrl: null,

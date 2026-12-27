@@ -4,6 +4,8 @@ export interface BoardProof {
   id: number;
   /** "duplicate": closed by the site because the team already had that item. */
   status: "pending" | "approved" | "rejected" | "duplicate";
+  /** Null for an upload by hand on a tile that doesn't ask for the item. */
+  itemId: number | null;
   proofUrl: string;
   submittedBy: string | null;
   submittedByAvatarUrl: string | null;
