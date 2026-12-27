@@ -303,7 +303,7 @@
   color: #f1a19d;
 }
 
-.bingo-proof-pill--duplicate {
+.bingo-proof-pill--extra {
   background: #262021;
   color: #b3a5a3;
 }
@@ -480,20 +480,35 @@ select.bingo-admin-item-select {
   background: #16351f;
 }
 
-.bingo-detail-qualifying-status--have::after {
-  content: "✓";
+/* Status icon on the corner of an item or a screenshot: the small version of
+   .bingo-tile-status, in the same colours. A real element, since ::after
+   belongs to the site's tooltip (see [data-tooltip] in rankings.css). */
+.bingo-corner-badge {
   position: absolute;
   top: -5px;
   right: -5px;
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: #3fae5c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: #fff;
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 800;
-  line-height: 13px;
-  text-align: center;
+  line-height: 1;
+}
+
+.bingo-corner-badge--approved {
+  background: var(--green);
+}
+
+.bingo-corner-badge--pending {
+  background: #d4a017;
+}
+
+.bingo-corner-badge--rejected {
+  background: #a3241a;
 }
 
 .bingo-admin-req-hint {

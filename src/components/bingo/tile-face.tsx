@@ -12,8 +12,10 @@ export function TileFace({
   isUploading: boolean;
   onClick: () => void;
 }) {
+  // Only who counts, or still might: not a rejection or an extra drop.
   const contributors = Array.from(
     tile.proofs
+      .filter((p) => p.status === "approved" || p.status === "pending")
       .filter((p): p is typeof p & { submittedBy: string } => !!p.submittedBy)
       .reduce((map, p) => {
         if (!map.has(p.submittedBy))

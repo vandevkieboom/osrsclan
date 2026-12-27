@@ -192,6 +192,13 @@
   border-color: #3a2224;
 }
 
+/* An extra drop: no screenshot to open. */
+.bingo-detail-contributor--static,
+.bingo-detail-contributor--static:hover {
+  border-color: #241d1d;
+  cursor: default;
+}
+
 .bingo-detail-contributor-avatar {
   width: 22px;
   height: 22px;
@@ -232,12 +239,21 @@
   color: #7a655f;
 }
 
+/* Wraps rather than scrolls: a scrolling row would cut off the corner icons
+   and the tooltips. */
 .bingo-detail-screenshots {
   display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  margin-bottom: 1rem;
-  padding-bottom: 2px;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 1rem;
+}
+
+.bingo-detail-shot {
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
 }
 
 .bingo-detail-thumb {
@@ -247,33 +263,16 @@
   background: var(--bg);
   border: 1px solid #241d1d;
   border-radius: 5px;
-  cursor: pointer;
   flex-shrink: 0;
   padding: 4px;
 }
 
-/* Same colours as the status labels in the list above the screenshots. */
-.bingo-detail-thumb--approved {
-  border: 1px solid #3fae5c;
+.bingo-detail-shot:hover .bingo-detail-thumb {
+  border-color: #3a2224;
 }
 
-.bingo-detail-thumb--pending {
-  border: 1px solid #d9a63a;
-}
-
-.bingo-detail-thumb--rejected {
-  border: 1px solid #c8372d;
-  opacity: 0.45;
-}
-
-.bingo-detail-thumb--duplicate {
-  border: 1px solid #6d6261;
-  opacity: 0.45;
-}
-
-.bingo-detail-thumb--rejected:hover,
-.bingo-detail-thumb--duplicate:hover {
-  opacity: 1;
+.bingo-detail-rejected > summary {
+  cursor: pointer;
 }
 
 .bingo-detail-submit {
@@ -281,15 +280,21 @@
   padding-top: 14px;
 }
 
-/* Which item a manual screenshot shows — only asked for on a tile using
-   item_requirements (AND/OR item conditions). */
+/* Which item a manual screenshot shows. Same arrow as .admin-select: the
+   browser's own ignores the padding and sticks to the edge. */
 .bingo-detail-item-select {
   width: 100%;
-  background: #0c0607;
+  appearance: none;
+  -webkit-appearance: none;
+  background: #0c0607
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath fill='%23c9b8b6' d='M1 1l5 5 5-5'/%3E%3C/svg%3E")
+    no-repeat right 12px center;
+  background-size: 10px 7px;
   border: 1px solid #3a2224;
   color: #fff;
   border-radius: 4px;
-  padding: 8px 10px;
+  cursor: pointer;
+  padding: 8px 30px 8px 12px;
   font-size: 11.5px;
   margin-bottom: 10px;
   font-family: "Manrope", Arial, Helvetica, sans-serif;

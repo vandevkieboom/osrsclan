@@ -1,10 +1,138 @@
 import { useEffect, useState } from "react";
-import { itemIconUrl, proofImageUrl, type BoardTile } from "../../services/board";
+import {
+  itemIconUrl,
+  proofImageUrl,
+  type BoardProof,
+  type BoardTile,
+} from "../../services/board";
 import { useItemNames } from "../../hooks/useItemNames";
 import { initialsOf } from "./bingo-helpers";
 import { buildItemOptions } from "./item-options";
 import { ItemRequirementsProgress } from "./item-requirements-progress";
 import { ItemSelect } from "./item-select";
+
+/** The corner icon on a screenshot, in the style of the board's own tiles. */
+const PROOF_BADGES: Partial<Record<BoardProof["status"], string>> = {
+  approved: "✓",
+  pending: "⏳",
+  rejected: "✕",
+};
+
+/** Real drops of something the team already had, one entry per player and item. */
+function groupExtraDrops(proofs: BoardProof[]) {
+  const groups = new Map<
+    string,
+    { key: string; first: BoardProof; count: number }
+  >();
+  for (const p of proofs) {
+    if (p.status !== "duplicate") continue;
+    const key = `${p.submittedBy}:${p.itemId}`;
+    const group = groups.get(key);
+    if (group) group.count += 1;
+    else groups.set(key, { key, first: p, count: 1 });
+  }
+  return [...groups.values()];
+}
+
+function ProofAvatar({ proof }: { proof: BoardProof }) {
+  return proof.submittedByAvatarUrl ? (
+    <img
+      src={proof.submittedByAvatarUrl}
+      alt=""
+      className="bingo-detail-contributor-avatar"
+    />
+  ) : (
+    <span className="bingo-detail-contributor-avatar">
+      {initialsOf(proof.submittedBy ?? "?")}
+    </span>
+  );
+}
+
+function ProofList({
+  proofs,
+  itemName,
+  onOpenLightbox,
+}: {
+  proofs: BoardProof[];
+  /** Null on a tile without an item list, where there is no item to name. */
+  itemName: ((itemId: number) => string) | null;
+  onOpenLightbox: (url: string) => void;
+}) {
+  return (
+    <div className="bingo-detail-contributors">
+      {proofs.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          className="bingo-detail-contributor"
+          data-tooltip="Open screenshot"
+          onClick={() => p.proofUrl && onOpenLightbox(p.proofUrl)}
+        >
+          <ProofAvatar proof={p} />
+          <div className="bingo-detail-contributor-info">
+            <div className="bingo-detail-contributor-name">
+              {p.submittedBy ?? "Unknown"}
+            </div>
+            {itemName && (
+              <div
+                className={`bingo-detail-contributor-item${p.itemId === null ? " bingo-detail-contributor-item--unknown" : ""}`}
+              >
+                {p.itemId === null ? "Item not specified" : itemName(p.itemId)}
+              </div>
+            )}
+            <div className="bingo-detail-contributor-ts">
+              {new Date(p.createdAt).toLocaleString()}
+            </div>
+          </div>
+          <span className={`bingo-proof-pill bingo-proof-pill--${p.status}`}>
+            {p.status}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ProofShots({
+  proofs,
+  onOpenLightbox,
+}: {
+  proofs: BoardProof[];
+  onOpenLightbox: (url: string) => void;
+}) {
+  return (
+    <div className="bingo-detail-screenshots">
+      {proofs.map((p) => {
+        const url = p.proofUrl;
+        if (!url) return null;
+        const label = `${p.submittedBy ?? "Unknown"}: ${p.status}`;
+        return (
+          <button
+            key={p.id}
+            type="button"
+            className="bingo-detail-shot"
+            data-tooltip={label}
+            onClick={() => onOpenLightbox(url)}
+          >
+            <img
+              src={proofImageUrl(url, "thumb")}
+              alt={label}
+              loading="lazy"
+              decoding="async"
+              className="bingo-detail-thumb"
+            />
+            <span
+              className={`bingo-corner-badge bingo-corner-badge--${p.status}`}
+              aria-hidden="true"
+            >
+              {PROOF_BADGES[p.status]}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export function TileDetailPanel({
   tile,
@@ -59,6 +187,14 @@ export function TileDetailPanel({
       </div>
     );
   }
+
+  // Rejections and extra drops are kept visible, so nobody's upload just
+  // vanishes, but apart from what the team actually has.
+  const counted = tile.proofs.filter(
+    (p) => p.status === "approved" || p.status === "pending",
+  );
+  const rejected = tile.proofs.filter((p) => p.status === "rejected");
+  const extraDrops = groupExtraDrops(tile.proofs);
 
   const isItemGoal = tile.goalKind === "item";
   const pct = isItemGoal
@@ -132,7 +268,13 @@ export function TileDetailPanel({
             // would wrongly say another one of the same can't be submitted.
             if (!tile.approvedItemIds) {
               return (
-                <img key={id} src={itemIconUrl(id)} alt="" className="bingo-detail-qualifying-icon" />
+                <span
+                  key={id}
+                  data-tooltip={itemName(id)}
+                  className="bingo-detail-qualifying-status"
+                >
+                  <img src={itemIconUrl(id)} alt={itemName(id)} className="bingo-detail-qualifying-icon" />
+                </span>
               );
             }
             const have = tile.approvedItemIds.includes(id);
@@ -140,10 +282,18 @@ export function TileDetailPanel({
             return (
               <span
                 key={id}
-                title={label}
+                data-tooltip={label}
                 className={`bingo-detail-qualifying-status bingo-detail-qualifying-status--${have ? "have" : "needed"}`}
               >
                 <img src={itemIconUrl(id)} alt={label} className="bingo-detail-qualifying-icon" />
+                {have && (
+                  <span
+                    className="bingo-corner-badge bingo-corner-badge--approved"
+                    aria-hidden="true"
+                  >
+                    ✓
+                  </span>
+                )}
               </span>
             );
           })}
@@ -210,76 +360,69 @@ export function TileDetailPanel({
       {isItemGoal && (
         <>
           <div className="bingo-detail-section-label">Contributors</div>
-          {tile.proofs.length > 0 ? (
-            <div className="bingo-detail-contributors">
-              {tile.proofs.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="bingo-detail-contributor"
-                  title="Open screenshot"
-                  onClick={() => onOpenLightbox(p.proofUrl)}
-                >
-                  {p.submittedByAvatarUrl ? (
-                    <img
-                      src={p.submittedByAvatarUrl}
-                      alt=""
-                      className="bingo-detail-contributor-avatar"
-                    />
-                  ) : (
-                    <span className="bingo-detail-contributor-avatar">
-                      {initialsOf(p.submittedBy ?? "?")}
-                    </span>
-                  )}
-                  <div className="bingo-detail-contributor-info">
-                    <div className="bingo-detail-contributor-name">
-                      {p.submittedBy ?? "Unknown"}
-                    </div>
-                    {hasItemList && (
-                      <div
-                        className={`bingo-detail-contributor-item${p.itemId === null ? " bingo-detail-contributor-item--unknown" : ""}`}
-                      >
-                        {p.itemId === null
-                          ? "Item not specified"
-                          : itemName(p.itemId)}
-                      </div>
-                    )}
-                    <div className="bingo-detail-contributor-ts">
-                      {new Date(p.createdAt).toLocaleString()}
-                    </div>
-                  </div>
-                  <span
-                    className={`bingo-proof-pill bingo-proof-pill--${p.status}`}
-                  >
-                    {p.status}
-                  </span>
-                </button>
-              ))}
-            </div>
+          {counted.length > 0 ? (
+            <ProofList
+              proofs={counted}
+              itemName={hasItemList ? itemName : null}
+              onOpenLightbox={onOpenLightbox}
+            />
           ) : (
             <div className="admin-empty">No submissions yet.</div>
           )}
 
-          {tile.proofs.length > 0 && (
+          {counted.length > 0 && (
             <>
               <div className="bingo-detail-section-label">
-                Screenshots ({tile.proofs.length})
+                Screenshots ({counted.length})
               </div>
-              <div className="bingo-detail-screenshots">
-                {tile.proofs.map((p) => (
-                  <img
-                    key={p.id}
-                    src={proofImageUrl(p.proofUrl, "thumb")}
-                    alt={`${p.submittedBy ?? "Unknown"}, ${p.status}`}
-                    title={`${p.submittedBy ?? "Unknown"}, ${p.status}`}
-                    loading="lazy"
-                    decoding="async"
-                    className={`bingo-detail-thumb bingo-detail-thumb--${p.status}`}
-                    onClick={() => onOpenLightbox(p.proofUrl)}
-                  />
+              <ProofShots proofs={counted} onOpenLightbox={onOpenLightbox} />
+            </>
+          )}
+
+          {extraDrops.length > 0 && (
+            <>
+              <div className="bingo-detail-section-label">
+                Extra drops (team already had these)
+              </div>
+              <div className="bingo-detail-contributors">
+                {extraDrops.map(({ key, first, count }) => (
+                  <div
+                    key={key}
+                    className="bingo-detail-contributor bingo-detail-contributor--static"
+                  >
+                    <ProofAvatar proof={first} />
+                    <div className="bingo-detail-contributor-info">
+                      <div className="bingo-detail-contributor-name">
+                        {first.submittedBy ?? "Unknown"}
+                      </div>
+                      <div className="bingo-detail-contributor-item">
+                        {first.itemId === null
+                          ? "Item not specified"
+                          : itemName(first.itemId)}
+                      </div>
+                    </div>
+                    <span className="bingo-proof-pill bingo-proof-pill--extra">
+                      ×{count}
+                    </span>
+                  </div>
                 ))}
               </div>
             </>
+          )}
+
+          {rejected.length > 0 && (
+            // Keyed so opening it on one tile doesn't open it on the next.
+            <details key={tile.tileId} className="bingo-detail-rejected">
+              <summary className="bingo-detail-section-label">
+                Rejected ({rejected.length})
+              </summary>
+              <ProofList
+                proofs={rejected}
+                itemName={hasItemList ? itemName : null}
+                onOpenLightbox={onOpenLightbox}
+              />
+              <ProofShots proofs={rejected} onOpenLightbox={onOpenLightbox} />
+            </details>
           )}
         </>
       )}

@@ -168,7 +168,7 @@ function SubmissionRow({
         type="button"
         className="bingo-admin-approve"
         disabled={isSaving || blockedReason !== null}
-        title={blockedReason ?? undefined}
+        data-tooltip={blockedReason ?? undefined}
         onClick={() =>
           review(
             isFixingApproval ? "set-item" : "approved",
