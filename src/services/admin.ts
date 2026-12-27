@@ -82,15 +82,32 @@ export interface AdminSubmission {
   tileName: string;
   iconUrl: string;
   requireUniqueItems: boolean;
+  /** The items listed on the tile. */
+  tileItemIds: number[];
   submittedBy: string;
   createdAt: string;
-  /** Set once the plugin (automatically) or an admin (by hand) has tagged it. */
+  /** Set by the plugin, by the player's own pick, or by an admin. */
   itemId: number | null;
+  /** A screenshot uploaded on the website rather than sent by the plugin. */
+  uploadedByHand: boolean;
   /** Item ids already approved for this exact team+tile, for reviewer context. */
   alreadyApprovedItemIds: number[];
   /** Present only for tiles using the richer item_requirements model (AND/OR
    * item conditions — see db/schema.sql); null for every other tile. */
   itemRequirementsStatus: ItemRequirementsStatus | null;
+}
+
+/** "set-item"/"undo-approval" are for approvals that never got an item. */
+export type ReviewDecision =
+  | "approved"
+  | "rejected"
+  | "set-item"
+  | "undo-approval";
+
+export interface ReviewQueue {
+  submissions: AdminSubmission[];
+  /** Only filled when asking for pending submissions. */
+  approvedWithoutItem: AdminSubmission[];
 }
 
 async function json<T>(res: Response): Promise<T> {
@@ -369,19 +386,18 @@ export async function deleteAllTiles(): Promise<void> {
 export async function fetchAdminSubmissions(
   status: string,
   filters?: { teamId?: number; tileId?: number; sort?: "grouped" | "oldest" },
-): Promise<AdminSubmission[]> {
+): Promise<ReviewQueue> {
   const params = new URLSearchParams({ status });
   if (filters?.teamId) params.set("teamId", String(filters.teamId));
   if (filters?.tileId) params.set("tileId", String(filters.tileId));
   if (filters?.sort === "oldest") params.set("sort", "oldest");
   const res = await fetch(`/api/admin/submissions?${params.toString()}`);
-  const data = await json<{ submissions: AdminSubmission[] }>(res);
-  return data.submissions;
+  return json<ReviewQueue>(res);
 }
 
 export async function reviewSubmission(
   id: number,
-  decision: "approved" | "rejected",
+  decision: ReviewDecision,
   itemId?: number,
 ): Promise<void> {
   const res = await fetch("/api/admin/submissions", {

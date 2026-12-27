@@ -406,8 +406,29 @@
   align-items: center;
 }
 
+.admin-tile-item-req-labels {
+  margin-bottom: -0.35rem;
+  /* The width of the remove button and its gap, which this line lacks. */
+  padding-right: calc(40px + 0.5rem);
+  color: #8f7a78;
+}
+
+/* The labels share the inputs' column classes; this keeps them from also
+   taking the inputs' vertical padding. */
+.admin-tile-item-req-labels > span {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.admin-tile-item-req-error {
+  margin: 0;
+  font-size: 11.5px;
+  color: #f1a19d;
+}
+
+/* Room for a few comma-separated ids. */
 .admin-tile-item-req-id {
-  width: 90px;
+  width: 150px;
   flex-shrink: 0;
   font-size: 11px;
   padding: 7px 10px;

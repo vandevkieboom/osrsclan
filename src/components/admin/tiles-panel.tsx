@@ -81,20 +81,21 @@ interface TileFormValues {
 // time — an in-progress "20997" shouldn't be rejected as invalid mid-type.
 
 interface ItemRequirementRow {
-  itemId: string;
+  /** One id, or several separated by commas that count together. */
+  itemIds: string;
   name: string;
   requiredAmount: string;
   group: string;
 }
 
 function blankItemRequirementRow(): ItemRequirementRow {
-  return { itemId: "", name: "", requiredAmount: "1", group: "" };
+  return { itemIds: "", name: "", requiredAmount: "1", group: "" };
 }
 
 function itemRequirementRowsFromValue(value: ItemRequirement[] | null): ItemRequirementRow[] {
   if (!value) return [];
   return value.map((r) => ({
-    itemId: String(r.itemId),
+    itemIds: r.itemIds.join(", "),
     name: r.name,
     requiredAmount: String(r.requiredAmount),
     group: r.group ?? "",
@@ -108,16 +109,28 @@ function itemRequirementRowsFromValue(value: ItemRequirement[] | null): ItemRequ
 function parseItemRequirementRows(rows: ItemRequirementRow[]): ItemRequirement[] | null {
   const parsed: ItemRequirement[] = [];
   for (const r of rows) {
-    const itemId = Number(r.itemId.trim());
-    if (!Number.isInteger(itemId) || itemId <= 0) continue;
+    const itemIds = parseItemIdsInput(r.itemIds);
+    if (itemIds.length === 0) continue;
     parsed.push({
-      itemId,
-      name: r.name.trim() || `Item ${itemId}`,
+      itemId: itemIds[0],
+      itemIds,
+      name:
+        r.name.trim() ||
+        (itemIds.length > 1 ? "Any of these" : `Item ${itemIds[0]}`),
       requiredAmount: Math.max(1, Math.floor(Number(r.requiredAmount)) || 1),
       group: r.group.trim() || null,
     });
   }
   return parsed.length > 0 ? parsed : null;
+}
+
+// Something in the id list that isn't an id, like a forgotten comma. Saving it
+// would silently drop those items from the tile.
+function hasInvalidItemId(row: ItemRequirementRow): boolean {
+  return row.itemIds
+    .split(",")
+    .filter((p) => p.trim() !== "")
+    .some((p) => !Number.isInteger(Number(p)) || Number(p) <= 0);
 }
 
 // Whether any row is still missing a valid item id - the one thing that
@@ -128,10 +141,9 @@ function parseItemRequirementRows(rows: ItemRequirementRow[]): ItemRequirement[]
 // every commit path (TileRow's commit, not just this editor's own blur
 // handlers) since any field's blur funnels through the same save.
 function hasIncompleteRow(rows: ItemRequirementRow[]): boolean {
-  return rows.some((r) => {
-    const id = Number(r.itemId.trim());
-    return !Number.isInteger(id) || id <= 0;
-  });
+  return rows.some(
+    (r) => parseItemIdsInput(r.itemIds).length === 0 || hasInvalidItemId(r),
+  );
 }
 
 function ItemRequirementRowsEditor({
@@ -170,12 +182,22 @@ function ItemRequirementRowsEditor({
         Advanced item requirements (optional): when set, this replaces the
         required-count/unique-items rules above for deciding when the tile is
         done. Items sharing a "set" name are an OR (any one full set completes
-        the tile); items with no set are always required (an AND). Anything
+        the tile); items with no set are always required (an AND). For "any 3
+        of these items, duplicates count", put all their ids in one row
+        separated by commas, with Amount 3. Anything
         listed here is watched for automatically, so it does not have to be
         repeated in Item IDs above; that field still decides the tile's
         picture (the first id wins) and is what a tile with no advanced rules
         uses on its own.
       </p>
+      {rows.length > 0 && (
+        <div className="admin-tile-item-req-row admin-tile-item-req-labels" aria-hidden="true">
+          <span className="admin-tile-item-req-id">Item ID(s)</span>
+          <span className="admin-tile-item-req-name">Name</span>
+          <span className="admin-tile-item-req-amount">Amount</span>
+          <span className="admin-tile-item-req-group">Set</span>
+        </div>
+      )}
       {rows.map((row, i) => (
         <div
           key={i}
@@ -195,9 +217,9 @@ function ItemRequirementRowsEditor({
           <input
             type="text"
             className="admin-input admin-tile-item-req-id"
-            placeholder="Item ID"
-            value={row.itemId}
-            onChange={(e) => updateRow(i, { itemId: e.target.value })}
+            placeholder="Item ID(s)"
+            value={row.itemIds}
+            onChange={(e) => updateRow(i, { itemIds: e.target.value })}
           />
           <input
             type="text"
@@ -238,6 +260,12 @@ function ItemRequirementRowsEditor({
           </button>
         </div>
       ))}
+      {rows.some(hasInvalidItemId) && (
+        <p className="admin-tile-item-req-error" role="alert">
+          Not saved yet: item IDs must be numbers with a comma between them,
+          like 29790, 29792, 29794.
+        </p>
+      )}
       <button
         type="button"
         className="admin-btn-ghost"

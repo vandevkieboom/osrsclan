@@ -8,6 +8,7 @@ import {
   getOrCreateBoardConfig,
   invalidateBoardConfigMemo,
   parseItemRequirements,
+  parseRequirementItemIds,
   resetBingoProgress,
   seedGoalBaselines,
   type ItemRequirement,
@@ -172,9 +173,17 @@ function parseItemIds(body: unknown): number[] | null {
   return Array.from(new Set(ids));
 }
 
+/** `itemIds` is only stored for an entry that has more than one. */
+function serializeItemRequirements(reqs: ItemRequirement[] | null): string | null {
+  if (!reqs) return null;
+  return JSON.stringify(
+    reqs.map(({ itemIds, ...r }) => (itemIds.length > 1 ? { ...r, itemIds } : r)),
+  );
+}
+
 /**
  * A tile's item_requirements (AND/OR item conditions — see db/schema.sql):
- * an array of { itemId, name?, requiredAmount, group? }, or absent/empty to
+ * an array of { itemId, itemIds?, name?, requiredAmount, group? }, or absent/empty to
  * clear it (fall back to the flat item_ids/required_count/
  * require_unique_items fields). Unlike parseItemRequirements in
  * api/_lib/board.ts (which treats a malformed value the same as "absent," so
@@ -207,6 +216,7 @@ function parseItemRequirementsInput(
     }
     reqs.push({
       itemId,
+      itemIds: parseRequirementItemIds(itemId, e.itemIds),
       name: typeof e.name === "string" && e.name.trim() ? e.name.trim() : `Item ${itemId}`,
       requiredAmount,
       group: typeof e.group === "string" && e.group.trim() ? e.group.trim() : null,
@@ -268,7 +278,7 @@ async function createTile(req: VercelRequest, res: VercelResponse) {
     });
     return;
   }
-  const itemRequirementsJson = itemRequirements.value ? JSON.stringify(itemRequirements.value) : null;
+  const itemRequirementsJson = serializeItemRequirements(itemRequirements.value);
   try {
     const rows = await sql`
       INSERT INTO tiles (position, name, icon_url, required_count, category, description, item_ids, require_unique_items, goal_kind, goal_key, goal_target, item_requirements)
@@ -328,7 +338,7 @@ async function updateTile(req: VercelRequest, res: VercelResponse) {
     });
     return;
   }
-  const itemRequirementsJson = itemRequirements.value ? JSON.stringify(itemRequirements.value) : null;
+  const itemRequirementsJson = serializeItemRequirements(itemRequirements.value);
   const rows = await sql`
     UPDATE tiles SET name = ${name},
       icon_url = COALESCE(NULLIF(${iconUrl}, ''), icon_url), required_count = ${requiredCount},

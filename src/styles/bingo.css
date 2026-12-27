@@ -303,6 +303,11 @@
   color: #f1a19d;
 }
 
+.bingo-proof-pill--duplicate {
+  background: #262021;
+  color: #b3a5a3;
+}
+
 .bingo-admin-list {
   display: flex;
   flex-direction: column;
@@ -385,18 +390,12 @@
   padding: 1rem 1.25rem;
 }
 
-.bingo-admin-itemid-input {
-  width: 90px;
+select.bingo-admin-item-select {
+  width: 270px;
+  max-width: 270px;
   flex-shrink: 0;
   font-size: 11px;
   padding: 0.4rem 0.6rem;
-}
-
-/* The item_requirements picker replaces the free-text id input with a
-   select naming the actual choices, so it needs more room than the 90px
-   numeric field. */
-select.bingo-admin-itemid-input {
-  width: 200px;
 }
 
 /* Per-item/per-group breakdown for an item_requirements tile — lets a
@@ -502,6 +501,29 @@ select.bingo-admin-itemid-input {
   color: #8f7a78;
 }
 
+.bingo-admin-meta--warning {
+  color: #f3d58d;
+}
+
+/* Approvals from before a manual upload had to name its item. */
+.bingo-admin-missing-items {
+  margin-top: 32px;
+  border-top: 1px solid #2a1315;
+  padding-top: 20px;
+}
+
+.bingo-admin-missing-items-title {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.bingo-admin-missing-items-hint {
+  margin: 0 0 16px;
+  font-size: 12px;
+  color: #8f7a78;
+  max-width: 640px;
+}
+
 .bingo-admin-proof-link {
   /* A <button>, not an <a> — it opens the in-page Lightbox rather than
      navigating, so the browser's default button chrome is reset here to
@@ -530,6 +552,17 @@ select.bingo-admin-itemid-input {
   border-radius: 4px;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.bingo-admin-approve:disabled {
+  background: #262021;
+  color: #8f7a78;
+  cursor: not-allowed;
+}
+
+.bingo-admin-reject:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .bingo-admin-reject {

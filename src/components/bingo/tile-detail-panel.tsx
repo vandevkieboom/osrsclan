@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { itemIconUrl, proofImageUrl, type BoardTile } from "../../services/board";
+import { useItemNames } from "../../hooks/useItemNames";
 import { initialsOf } from "./bingo-helpers";
+import { buildItemOptions } from "./item-options";
 import { ItemRequirementsProgress } from "./item-requirements-progress";
+import { ItemSelect } from "./item-select";
 
 export function TileDetailPanel({
   tile,
@@ -24,17 +27,21 @@ export function TileDetailPanel({
 }) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  // Which item this screenshot shows — only asked for on a tile using
-  // item_requirements (AND/OR item conditions; see db/schema.sql). Every
-  // other item tile submits exactly as before, with no item to pick.
-  const [selectedItemId, setSelectedItemId] = useState("");
+  // Which item this screenshot shows. Only asked for where that decides whether
+  // it counts: advanced requirements, or each item only once. On a plain tile
+  // just the amount matters, and a valid drop may not even be on the list (a
+  // DT2 gold ring).
+  const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+  const needsItemPick =
+    !!tile && (!!tile.itemRequirementsStatus || !!tile.approvedItemIds);
+  const itemName = useItemNames(canSubmit && needsItemPick);
 
   // A newly selected tile shouldn't carry over the previous tile's pending
   // (unsubmitted) screenshot choice.
   useEffect(() => {
     setSelectedFile(null);
     setPreviewUrl(null);
-    setSelectedItemId("");
+    setSelectedItemId(null);
   }, [tile?.tileId]);
 
   useEffect(() => {
@@ -69,19 +76,30 @@ export function TileDetailPanel({
     setPreviewUrl(file ? URL.createObjectURL(file) : null);
   }
 
-  const needsItemPick = !!tile?.itemRequirementsStatus;
+  const itemOptions = needsItemPick
+    ? buildItemOptions(
+        {
+          itemRequirementsStatus: tile.itemRequirementsStatus,
+          itemIds: tile.itemIds,
+          usedUpItemIds: tile.approvedItemIds ?? [],
+        },
+        itemName,
+      )
+    : [];
+  // Not just "something is picked": a teammate's drop can be approved while
+  // this form is open.
+  const hasUsableItem = itemOptions.some(
+    (o) => o.itemId === selectedItemId && !o.full,
+  );
 
   async function handleSubmit() {
     if (!selectedFile) return;
-    if (needsItemPick && !selectedItemId) return;
+    if (needsItemPick && !hasUsableItem) return;
     try {
-      await onSubmit(
-        selectedFile,
-        selectedItemId ? Number(selectedItemId) : undefined,
-      );
+      await onSubmit(selectedFile, selectedItemId ?? undefined);
       setSelectedFile(null);
       setPreviewUrl(null);
-      setSelectedItemId("");
+      setSelectedItemId(null);
     } catch {
       // The parent already surfaces the error — keep the selection so the
       // user can retry without re-picking the file/item.
@@ -240,19 +258,13 @@ export function TileDetailPanel({
         <div className="bingo-detail-submit">
           <div className="bingo-detail-section-label">SUBMIT PROOF</div>
           {needsItemPick && (
-            <select
-              className="bingo-detail-item-select"
+            <ItemSelect
+              options={itemOptions}
               value={selectedItemId}
-              onChange={(e) => setSelectedItemId(e.target.value)}
-              aria-label="Which item does this screenshot show?"
-            >
-              <option value="">Which item does this show? *</option>
-              {tile.itemRequirementsStatus!.perItem.map((i) => (
-                <option key={i.itemId} value={i.itemId}>
-                  {i.name} ({i.currentAmount}/{i.requiredAmount})
-                </option>
-              ))}
-            </select>
+              onChange={setSelectedItemId}
+              placeholder="Which item does this show? *"
+              className="bingo-detail-item-select"
+            />
           )}
           <label className="bingo-detail-dropzone">
             <input
@@ -280,7 +292,7 @@ export function TileDetailPanel({
             disabled={
               !selectedFile ||
               isUploading ||
-              (needsItemPick && !selectedItemId) ||
+              (needsItemPick && !hasUsableItem) ||
               tile.status === "approved"
             }
           >

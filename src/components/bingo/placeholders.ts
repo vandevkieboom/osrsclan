@@ -3,7 +3,7 @@ import type {
   BoardTile,
   ItemRequirementsStatus,
 } from "../../services/board";
-import type { AdminSubmission } from "../../services/admin";
+import type { ReviewQueue } from "../../services/admin";
 
 // Dev-only fallback so the page has something to render under plain
 // `npm run dev`, which has no backend at all. Never used in production —
@@ -34,6 +34,7 @@ function placeholderItemRequirementsStatus(): ItemRequirementsStatus {
     perItem: [
       {
         itemId: 25859,
+        itemIds: [25859],
         name: "Enhanced crystal weapon seed",
         requiredAmount: 1,
         currentAmount: 0,
@@ -41,6 +42,7 @@ function placeholderItemRequirementsStatus(): ItemRequirementsStatus {
       },
       {
         itemId: 23956,
+        itemIds: [23956],
         name: "Crystal armour seed",
         requiredAmount: 3,
         currentAmount: 1,
@@ -78,6 +80,7 @@ function placeholderTiles(teamId: number): BoardTile[] {
       itemRequirementsStatus: isAdvanced
         ? placeholderItemRequirementsStatus()
         : null,
+      approvedItemIds: null,
       itemIds: isAdvanced ? [25859, 23956] : SAMPLE_ITEM_IDS,
       proofs:
         status === "none"
@@ -172,37 +175,44 @@ export const PLACEHOLDER_BOARD: BoardData = {
   ],
   myTeamId: 1,
 };
-export const PLACEHOLDER_SUBMISSIONS: AdminSubmission[] = [
-  {
-    id: 1,
-    status: "pending",
-    proofUrl: null,
-    teamId: 1,
-    tileId: 1,
-    teamName: "Crimson Fang",
-    tileName: "Twisted Bow",
-    iconUrl: PLACEHOLDER_ICON,
-    requireUniqueItems: false,
-    submittedBy: "SomePlayer",
-    createdAt: "2026-08-02T00:00:00.000Z",
-    itemId: null,
-    alreadyApprovedItemIds: [],
-    itemRequirementsStatus: null,
-  },
-  {
-    id: 2,
-    status: "pending",
-    proofUrl: null,
-    teamId: 2,
-    tileId: 2,
-    teamName: "Onyx Talon",
-    tileName: "Scythe of Vitur",
-    iconUrl: PLACEHOLDER_ICON,
-    requireUniqueItems: false,
-    submittedBy: "AnotherPlayer",
-    createdAt: "2026-08-02T00:00:00.000Z",
-    itemId: null,
-    alreadyApprovedItemIds: [],
-    itemRequirementsStatus: null,
-  },
-];
+export const PLACEHOLDER_REVIEW_QUEUE: ReviewQueue = {
+  approvedWithoutItem: [],
+  submissions: [
+    {
+      id: 1,
+      status: "pending",
+      proofUrl: null,
+      teamId: 1,
+      tileId: 1,
+      teamName: "Crimson Fang",
+      tileName: "Twisted Bow",
+      iconUrl: PLACEHOLDER_ICON,
+      requireUniqueItems: false,
+      tileItemIds: [],
+      uploadedByHand: true,
+      submittedBy: "SomePlayer",
+      createdAt: "2026-08-02T00:00:00.000Z",
+      itemId: null,
+      alreadyApprovedItemIds: [],
+      itemRequirementsStatus: null,
+    },
+    {
+      id: 2,
+      status: "pending",
+      proofUrl: null,
+      teamId: 2,
+      tileId: 2,
+      teamName: "Onyx Talon",
+      tileName: "Scythe of Vitur",
+      iconUrl: PLACEHOLDER_ICON,
+      requireUniqueItems: false,
+      tileItemIds: [],
+      uploadedByHand: true,
+      submittedBy: "AnotherPlayer",
+      createdAt: "2026-08-02T00:00:00.000Z",
+      itemId: null,
+      alreadyApprovedItemIds: [],
+      itemRequirementsStatus: null,
+    },
+  ],
+};

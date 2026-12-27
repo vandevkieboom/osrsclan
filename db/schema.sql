@@ -162,7 +162,9 @@ ALTER TABLE tiles ALTER COLUMN icon_url DROP NOT NULL;
 ALTER TABLE tiles ALTER COLUMN icon_url SET DEFAULT '';
 -- Per-item completion rule for a drop tile, richer than the flat
 -- item_ids/required_count/require_unique_items trio above can express: an
--- array of { itemId, name, requiredAmount, group? }. An entry with no group
+-- array of { itemId, name, requiredAmount, group?, itemIds? }. itemIds lists
+-- several items that count together toward one amount ("any 3 halberd
+-- pieces"); without it the entry is about itemId alone. An entry with no group
 -- is always required at its own requiredAmount ("2 Burning claws AND 2
 -- Tormented synapses"); entries sharing a group are one alternative set —
 -- completing any ONE full group satisfies that part of the tile ("1

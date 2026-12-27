@@ -644,9 +644,16 @@ export type ProofValidation =
  * sharing a `group` are one alternative set — completing any ONE full group
  * satisfies that part of the tile (an OR of asymmetric branches, or "any one
  * complete Barrows brother's set").
+ *
+ * An entry can list several items that count together: { itemIds: [point,
+ * blade, pommel], requiredAmount: 3 } is "any 3 halberd pieces", duplicates
+ * included. Stored as `itemIds` next to `itemId` (its first one) only when
+ * there is more than one, so older rows read the same as they always did.
  */
 export interface ItemRequirement {
   itemId: number;
+  /** Every item that counts toward this entry; always includes itemId. */
+  itemIds: number[];
   name: string;
   requiredAmount: number;
   group: string | null;
@@ -687,6 +694,7 @@ export function parseItemRequirements(raw: unknown): ItemRequirement[] | null {
       }
       reqs.push({
         itemId: e.itemId,
+        itemIds: parseRequirementItemIds(e.itemId, e.itemIds),
         name: typeof e.name === "string" && e.name.trim() ? e.name.trim() : `Item ${e.itemId}`,
         requiredAmount: e.requiredAmount,
         group: typeof e.group === "string" && e.group.trim() ? e.group.trim() : null,
@@ -696,6 +704,14 @@ export function parseItemRequirements(raw: unknown): ItemRequirement[] | null {
   } catch {
     return null;
   }
+}
+
+/** The ids of one item_requirements entry, first one leading, no repeats. */
+export function parseRequirementItemIds(itemId: number, raw: unknown): number[] {
+  const ids = Array.isArray(raw)
+    ? raw.filter((n): n is number => Number.isInteger(n) && n > 0)
+    : [];
+  return Array.from(new Set([itemId, ...ids]));
 }
 
 /**
@@ -713,7 +729,10 @@ export function evaluateItemRequirements(
 ): ItemRequirementsStatus {
   const perItem: ItemRequirementStatus[] = itemRequirements.map((r) => ({
     ...r,
-    currentAmount: countByItemId.get(r.itemId) ?? 0,
+    currentAmount: r.itemIds.reduce(
+      (sum, id) => sum + (countByItemId.get(id) ?? 0),
+      0,
+    ),
   }));
 
   const ungroupedComplete = perItem
@@ -766,7 +785,7 @@ export async function checkItemRequirements(
   itemRequirements: ItemRequirement[],
   excludeSubmissionId = 0,
 ): Promise<ItemRequirementsStatus> {
-  const itemIds = itemRequirements.map((r) => r.itemId);
+  const itemIds = itemRequirements.flatMap((r) => r.itemIds);
   const rows =
     itemIds.length > 0
       ? await sql`
@@ -792,10 +811,10 @@ export async function checkItemRequirements(
  *   already be complete,
  * - otherwise (the flat item_ids/required_count/require_unique_items
  *   fields): if itemId is given and the tile restricts itself to specific
- *   items, it must be one of them; if the tile requires unique items, that
- *   item id must not already have an approved-or-pending submission for
- *   this team on this tile; the team must not already have enough
- *   approved-or-pending proofs to fulfil the tile.
+ *   items, it must be one of them; if the tile requires unique items, the
+ *   itemId must be given and must not already be approved for this team on
+ *   this tile; the team must not already have enough approved proofs to
+ *   fulfil the tile.
  *
  * Deliberately does NOT insert anything: the plugin's proof upload needs to
  * validate *before* spending a Blob upload on a submission that's going to be
@@ -819,8 +838,9 @@ export async function validateProofSubmission(opts: {
     if (opts.itemId === undefined) {
       return { ok: false, status: 400, error: "itemId is required for this tile" };
     }
-    const requirement = itemRequirements.find((r) => r.itemId === opts.itemId);
-    if (!requirement) {
+    const itemId = opts.itemId;
+    const requirements = itemRequirements.filter((r) => r.itemIds.includes(itemId));
+    if (requirements.length === 0) {
       return {
         ok: false,
         status: 400,
@@ -831,19 +851,31 @@ export async function validateProofSubmission(opts: {
     if (reqStatus.complete) {
       return { ok: false, status: 409, error: "That tile is already complete" };
     }
-    const itemStatus = reqStatus.perItem.find((i) => i.itemId === opts.itemId)!;
-    if (itemStatus.currentAmount >= itemStatus.requiredAmount) {
+    // Full only when every entry this item could count toward is.
+    const stillNeeded = reqStatus.perItem.some(
+      (i) => i.itemIds.includes(itemId) && i.currentAmount < i.requiredAmount,
+    );
+    if (!stillNeeded) {
       return {
         ok: false,
         status: 409,
-        error: `${requirement.name} already at required amount (${requirement.requiredAmount})`,
+        error: `${requirements[0].name} already at required amount (${requirements[0].requiredAmount})`,
       };
     }
     return { ok: true };
   }
 
+  const itemIds = (tile.item_ids ?? []) as number[];
+  if (tile.require_unique_items && itemIds.length > 0 && opts.itemId === undefined) {
+    return {
+      ok: false,
+      status: 400,
+      error:
+        "Pick which item your screenshot shows. Refresh the page if you don't see a list to pick from.",
+    };
+  }
+
   if (opts.itemId !== undefined) {
-    const itemIds = (tile.item_ids ?? []) as number[];
     if (itemIds.length > 0 && !itemIds.includes(opts.itemId)) {
       return {
         ok: false,
@@ -853,10 +885,14 @@ export async function validateProofSubmission(opts: {
     }
 
     if (tile.require_unique_items) {
+      // Approved-only, for the reason given at checkItemRequirements: a drop
+      // refused because the same item was still in review was gone for good
+      // when that first one got rejected. The second one waits behind the
+      // first instead - see splitReserves in _lib/item-limits.ts.
       const dupRows = await sql`
         SELECT 1 FROM submissions
         WHERE team_id = ${opts.teamId} AND tile_id = ${opts.tileId}
-          AND item_id = ${opts.itemId} AND status IN ('approved', 'pending')
+          AND item_id = ${opts.itemId} AND status = 'approved'
         LIMIT 1`;
       if (dupRows.length > 0) {
         return {

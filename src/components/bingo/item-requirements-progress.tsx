@@ -31,10 +31,12 @@ export function ItemRequirementsProgress({
     const done = i.currentAmount >= i.requiredAmount;
     return (
       <span
-        key={i.itemId}
+        key={i.itemIds.join(",")}
         className={`bingo-admin-req-pill${done ? " bingo-admin-req-pill--done" : ""}`}
       >
-        <img src={itemIconUrl(i.itemId)} alt="" className="bingo-admin-req-pill-icon" />
+        {i.itemIds.map((id) => (
+          <img key={id} src={itemIconUrl(id)} alt="" className="bingo-admin-req-pill-icon" />
+        ))}
         {i.name} {i.currentAmount}/{i.requiredAmount}
       </span>
     );

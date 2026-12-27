@@ -2,11 +2,13 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { sql } from "../_lib/db.js";
 import { requireAdmin } from "../_lib/auth.js";
 import { withErrorHandling } from "../_lib/handler.js";
+import { evaluateItemRequirements, parseItemRequirements } from "../_lib/board.js";
 import {
-  checkItemRequirements,
-  parseItemRequirements,
-  type ItemRequirementsStatus,
-} from "../_lib/board.js";
+  limitsForItem,
+  splitReserves,
+  type ItemLimit,
+  type LimitedTile,
+} from "../_lib/item-limits.js";
 import { notifyBoardChanged } from "../_lib/board-cache.js";
 import { deriveTileIconUrl, itemIconUrl } from "../_lib/icons.js";
 
@@ -131,76 +133,207 @@ async function listSubmissions(req: VercelRequest, res: VercelResponse) {
           AND (${tileId}::bigint IS NULL OR s.tile_id = ${tileId})
         ORDER BY ti.name ASC, t.name ASC, s.created_at ASC, s.id ASC`;
 
-  // For unique-item tiles, tell the reviewer which item ids are already
-  // approved for the same team+tile — without this they'd have to remember
-  // or hunt down every other screenshot for that team's board themselves.
+  // Which items each team already has approved per tile: what decides whether
+  // a pending drop still counts, and what the item picker greys out.
   const approvedRows = await sql`
-    SELECT team_id, tile_id, item_id
+    SELECT team_id, tile_id, item_id, COUNT(*)::int AS count
     FROM submissions
-    WHERE status = 'approved' AND item_id IS NOT NULL`;
-  const approvedByTeamTile = new Map<string, number[]>();
+    WHERE status = 'approved' AND item_id IS NOT NULL
+    GROUP BY team_id, tile_id, item_id`;
+  const approvedByTeamTile = new Map<string, Map<number, number>>();
   for (const r of approvedRows) {
     const key = `${r.team_id}:${r.tile_id}`;
-    const list = approvedByTeamTile.get(key) ?? [];
-    list.push(r.item_id);
-    approvedByTeamTile.set(key, list);
+    const counts = approvedByTeamTile.get(key) ?? new Map<number, number>();
+    counts.set(r.item_id, r.count);
+    approvedByTeamTile.set(key, counts);
+  }
+  const countsFor = (r: Record<string, unknown>) =>
+    approvedByTeamTile.get(`${r.team_id}:${r.tile_id}`) ??
+    new Map<number, number>();
+
+  const toSubmission = (r: Record<string, unknown>) => {
+    const tile = limitedTile(r);
+    const counts = countsFor(r);
+    const itemId = r.item_id as number | null;
+    const itemIds = (r.item_ids ?? []) as number[];
+    return {
+      id: r.id,
+      status: r.status,
+      proofUrl: r.proof_url,
+      teamId: r.team_id,
+      tileId: r.tile_id,
+      teamName: r.team_name,
+      tileName: r.tile_name,
+      iconUrl: deriveTileIconUrl({
+        itemIds,
+        goalKind: "item",
+        goalKey: "",
+        legacyIconUrl: (r.icon_url as string | null) ?? "",
+      }),
+      requireUniqueItems: tile.requireUniqueItems,
+      tileItemIds: itemIds,
+      // Set by the plugin, by the player's own pick on a manual upload, or by
+      // an admin during review.
+      itemId,
+      uploadedByHand: !isPluginProof(r.proof_url as string | null),
+      alreadyApprovedItemIds: Array.from(counts.keys()),
+      // Present only for tiles using the richer item_requirements model —
+      // null for every tile still on the flat item_ids/required_count model.
+      itemRequirementsStatus: tile.itemRequirements
+        ? evaluateItemRequirements(tile.itemRequirements, counts)
+        : null,
+      submittedBy:
+        r.runescape_name ??
+        r.discord_global_name ??
+        r.discord_username ??
+        "Unknown",
+      createdAt: r.created_at,
+    };
+  };
+
+  // Later drops of an item that is still being reviewed stay out of the queue
+  // until that review is done - see splitReserves.
+  const hidden = new Set<unknown>();
+  if (status === "pending") {
+    const byTeamTile = new Map<string, Record<string, unknown>[]>();
+    for (const r of rows) {
+      const key = `${r.team_id}:${r.tile_id}`;
+      byTeamTile.set(key, [...(byTeamTile.get(key) ?? []), r]);
+    }
+    for (const group of byTeamTile.values()) {
+      const { reserves } = splitReserves(
+        limitedTile(group[0]),
+        countsFor(group[0]),
+        // Both sort orders list one team's submissions on a tile oldest first.
+        group.map((r) => ({ id: r.id, itemId: r.item_id as number | null })),
+      );
+      for (const r of reserves) hidden.add(r.id);
+    }
   }
 
-  // For item_requirements tiles (see db/schema.sql), the reviewer needs the
-  // full per-item/per-group picture — which items are already at their
-  // required amount, and which "OR" set (if any) is closest to done — not
-  // just a flat approved-ids list. Computed once per distinct team+tile pair
-  // actually present in this result (admin review is low-frequency and
-  // human-paced, unlike the plugin poll/board endpoints, so a handful of
-  // extra queries here is fine).
-  const itemRequirementsStatusByTeamTile = new Map<string, ItemRequirementsStatus>();
-  const seen = new Set<string>();
-  for (const r of rows) {
-    const key = `${r.team_id}:${r.tile_id}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const reqs = parseItemRequirements(r.item_requirements);
-    if (!reqs) continue;
-    itemRequirementsStatusByTeamTile.set(
-      key,
-      await checkItemRequirements(r.team_id, r.tile_id, reqs),
-    );
-  }
+  // Approved before a manual upload had to say which item it shows. Until
+  // somebody fills that in, a second copy of the same item can't be spotted.
+  const untaggedRows =
+    status === "pending"
+      ? await sql`
+        SELECT s.id, s.status, s.proof_url, s.created_at, s.item_id,
+               s.team_id, s.tile_id,
+               t.name AS team_name, ti.name AS tile_name, ti.icon_url,
+               ti.item_ids,
+               ti.require_unique_items, ti.item_requirements,
+               u.discord_username, u.discord_global_name, u.runescape_name
+        FROM submissions s
+        JOIN teams t ON t.id = s.team_id
+        JOIN tiles ti ON ti.id = s.tile_id
+        LEFT JOIN users u ON u.id = s.submitted_by
+        WHERE s.status = 'approved' AND s.item_id IS NULL
+          AND ti.require_unique_items AND ti.item_requirements IS NULL
+          AND cardinality(ti.item_ids) > 0
+          AND (${teamId}::bigint IS NULL OR s.team_id = ${teamId})
+          AND (${tileId}::bigint IS NULL OR s.tile_id = ${tileId})
+        ORDER BY ti.name ASC, t.name ASC, s.created_at ASC, s.id ASC`
+      : [];
 
   res.status(200).json({
-    submissions: rows.map((r) => {
-      const key = `${r.team_id}:${r.tile_id}`;
-      return {
-        id: r.id,
-        status: r.status,
-        proofUrl: r.proof_url,
-        teamId: r.team_id,
-        tileId: r.tile_id,
-        teamName: r.team_name,
-        tileName: r.tile_name,
-        iconUrl: deriveTileIconUrl({
-          itemIds: (r.item_ids ?? []) as number[],
-          goalKind: "item",
-          goalKey: "",
-          legacyIconUrl: r.icon_url ?? "",
-        }),
-        requireUniqueItems: r.require_unique_items,
-        // Only ever set once someone (the plugin automatically, or an admin by
-        // hand during review) has recorded which item this submission shows.
-        itemId: r.item_id,
-        alreadyApprovedItemIds: approvedByTeamTile.get(key) ?? [],
-        // Present only for tiles using the richer item_requirements model —
-        // null for every tile still on the flat item_ids/required_count model.
-        itemRequirementsStatus: itemRequirementsStatusByTeamTile.get(key) ?? null,
-        submittedBy:
-          r.runescape_name ??
-          r.discord_global_name ??
-          r.discord_username ??
-          "Unknown",
-        createdAt: r.created_at,
-      };
-    }),
+    submissions: rows.filter((r) => !hidden.has(r.id)).map(toSubmission),
+    approvedWithoutItem: untaggedRows.map(toSubmission),
   });
+}
+
+function limitedTile(r: Record<string, unknown>): LimitedTile {
+  return {
+    requireUniqueItems: Boolean(r.require_unique_items),
+    itemRequirements: parseItemRequirements(r.item_requirements),
+  };
+}
+
+/** The plugin's uploads are named by submitPluginProof in api/board.ts. */
+function isPluginProof(proofUrl: string | null): boolean {
+  return proofUrl?.includes("/proofs/plugin-") ?? false;
+}
+
+/**
+ * Every item whose fate depends on `itemId` being approved, with its limits:
+ * the ones approveItem has to look at when closing duplicates.
+ */
+function relatedItemLimits(
+  tile: LimitedTile,
+  itemId: number,
+): { itemId: number; limits: ItemLimit[] }[] {
+  const ids = new Set(
+    (limitsForItem(tile, itemId) ?? []).flatMap((l) => l.itemIds),
+  );
+  return Array.from(ids, (id) => ({
+    itemId: id,
+    limits: limitsForItem(tile, id) ?? [],
+  }));
+}
+
+/**
+ * Marks a submission approved for `itemId`, unless the team already has all
+ * of that item the tile can use, and closes the pending drops that no longer
+ * count because of it.
+ *
+ * One transaction behind a lock per team and tile, so two admins approving
+ * the same item for one team at the same moment can't both succeed: the second
+ * waits, then sees the first one's approval.
+ */
+async function approveItem(opts: {
+  id: number;
+  from: "pending" | "approved";
+  adminId: number;
+  teamId: number;
+  tileId: number;
+  tile: LimitedTile;
+  itemId: number;
+}): Promise<{ approved: boolean; closedIds: number[] }> {
+  const limits = JSON.stringify(limitsForItem(opts.tile, opts.itemId));
+  const related = JSON.stringify(relatedItemLimits(opts.tile, opts.itemId));
+  const [, approved, closed] = await sql.transaction(
+    [
+      sql`SELECT pg_advisory_xact_lock(${opts.teamId}::int, ${opts.tileId}::int)`,
+      sql`
+        UPDATE submissions s
+        SET status = 'approved', reviewed_by = ${opts.adminId},
+            reviewed_at = now(), item_id = ${opts.itemId}::int
+        WHERE s.id = ${opts.id} AND s.status = ${opts.from}
+          AND (${opts.from} = 'pending' OR s.item_id IS NULL)
+          AND (jsonb_typeof(${limits}::jsonb) = 'null' OR EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(NULLIF(${limits}::jsonb, 'null'::jsonb)) l
+            WHERE (
+              SELECT COUNT(*) FROM submissions a
+              WHERE a.team_id = s.team_id AND a.tile_id = s.tile_id
+                AND a.status = 'approved'
+                AND l->'itemIds' @> to_jsonb(a.item_id)
+            ) < (l->>'requiredAmount')::int
+          ))
+        RETURNING s.id`,
+      // The duplicates. reviewed_by stays empty, which is what tells these
+      // apart from a real rejection (see getBoard in api/board.ts).
+      sql`
+        UPDATE submissions p
+        SET status = 'rejected', reviewed_by = NULL, reviewed_at = now()
+        FROM jsonb_array_elements(${related}::jsonb) i
+        WHERE p.team_id = ${opts.teamId} AND p.tile_id = ${opts.tileId}
+          AND p.status = 'pending' AND p.item_id = (i->>'itemId')::int
+          AND NOT EXISTS (
+            SELECT 1 FROM jsonb_array_elements(i->'limits') l
+            WHERE (
+              SELECT COUNT(*) FROM submissions a
+              WHERE a.team_id = p.team_id AND a.tile_id = p.tile_id
+                AND a.status = 'approved'
+                AND l->'itemIds' @> to_jsonb(a.item_id)
+            ) < (l->>'requiredAmount')::int
+          )
+        RETURNING p.id`,
+    ],
+    { isolationLevel: "ReadCommitted" },
+  );
+  return {
+    approved: approved.length > 0,
+    closedIds: closed.map((r) => Number(r.id)),
+  };
 }
 
 async function reviewSubmission(
@@ -212,131 +345,122 @@ async function reviewSubmission(
   const decision = req.body?.decision;
   const rawItemId = Number(req.body?.itemId);
   const itemId = Number.isInteger(rawItemId) && rawItemId > 0 ? rawItemId : undefined;
-  if (
-    !Number.isInteger(id) ||
-    (decision !== "approved" && decision !== "rejected")
-  ) {
-    res
-      .status(400)
-      .json({
-        error: "id and decision ('approved' | 'rejected') are required",
-      });
+  // "set-item" and "undo-approval" are only for the approvedWithoutItem list.
+  const DECISIONS = ["approved", "rejected", "set-item", "undo-approval"];
+  if (!Number.isInteger(id) || !DECISIONS.includes(decision)) {
+    res.status(400).json({
+      error: "id and decision ('approved' | 'rejected') are required",
+    });
     return;
   }
 
-  if (decision === "approved") {
-    const capRows = await sql`
-      SELECT
-        s.team_id,
-        s.tile_id,
-        s.item_id AS submission_item_id,
-        t.require_unique_items,
-        t.item_requirements,
-        COUNT(*) FILTER (WHERE s2.status = 'approved')::int AS approved_count,
-        t.required_count
-      FROM submissions s
-      JOIN submissions s2 ON s2.team_id = s.team_id AND s2.tile_id = s.tile_id
-      JOIN tiles t ON t.id = s.tile_id
-      WHERE s.id = ${id}
-      GROUP BY s.team_id, s.tile_id, s.item_id, t.require_unique_items,
-               t.item_requirements, t.required_count`;
+  if (decision === "rejected") {
+    const rows = await sql`
+      UPDATE submissions
+      SET status = 'rejected', reviewed_by = ${adminId}, reviewed_at = now()
+      WHERE id = ${id} AND status = 'pending'
+      RETURNING id`;
+    respondReviewed(res, rows.length > 0);
+    return;
+  }
 
-    const capRow = capRows[0];
-    const itemRequirements = capRow ? parseItemRequirements(capRow.item_requirements) : null;
+  if (decision === "undo-approval") {
+    const rows = await sql`
+      UPDATE submissions
+      SET status = 'rejected', reviewed_by = ${adminId}, reviewed_at = now()
+      WHERE id = ${id} AND status = 'approved' AND item_id IS NULL
+      RETURNING id`;
+    respondReviewed(res, rows.length > 0);
+    return;
+  }
 
-    // A plain tile (no item_requirements) used to refuse this approval
-    // outright once approved_count already met required_count — "that tile
-    // is already complete". That check is gone: a real, separately-earned
-    // 6th drop on a 5-required tile has nowhere left to go once it hits
-    // that wall — permanently stuck pending, never approved, never
-    // credited, even though the admin actively wants to approve it. Same
-    // reasoning already applied below for item_requirements tiles:
-    // approving something can only ever add credit, it can never
-    // un-complete a tile that's already done, so there is no actual harm
-    // in letting it through here either. require_unique_items still has
-    // its own approved-only duplicate check a few lines down, so a second
-    // copy of the same item still can't double-count toward "N different
-    // items" — this only removes the blanket count-based lock.
-    if (capRow && itemRequirements) {
-      // Effective item id: what this review call is tagging it as, or (a plugin
-      // submission, or one already tagged in an earlier review pass) what it
-      // already carries.
-      const effectiveItemId = itemId ?? capRow.submission_item_id;
-      if (effectiveItemId == null) {
-        res.status(400).json({ error: "itemId is required to approve this tile" });
-        return;
-      }
-      const requirement = itemRequirements.find((r) => r.itemId === effectiveItemId);
-      if (!requirement) {
-        res.status(400).json({ error: "That item does not satisfy the requested tile" });
-        return;
-      }
-      // excludeSubmissionId no longer matters for this row specifically —
-      // checkItemRequirements counts approved rows only now, and this one is
-      // still 'pending' until the UPDATE below runs — but it costs nothing
-      // to keep passing it, and it stays correct if this is ever called after
-      // the status flip instead of before it. Deliberately does not reject
-      // once reqStatus.complete: a tile that is
-      // already done via one group (e.g. a single-item "Set B") cannot be
-      // made any less done by approving a genuine drop for another group
-      // ("Set A") that happened to arrive afterward. Blocking that outright
-      // used to throw away real contributions with no way to record them —
-      // approving here can only ever add credit, never un-complete anything,
-      // so there is no actual harm in letting it through.
-      const reqStatus = await checkItemRequirements(
-        capRow.team_id,
-        capRow.tile_id,
-        itemRequirements,
-        id,
-      );
-      const itemStatus = reqStatus.perItem.find((i) => i.itemId === effectiveItemId)!;
-      if (itemStatus.currentAmount >= itemStatus.requiredAmount) {
-        res.status(409).json({
-          error: `${requirement.name} already at required amount (${requirement.requiredAmount})`,
-        });
-        return;
-      }
-    } else if (capRow?.require_unique_items && itemId !== undefined) {
-      // Same rule the RuneLite plugin enforces automatically at submit time —
-      // applied here too so a manually-tagged item id gets the same protection
-      // a plugin submission always had.
-      const dupRows = await sql`
-        SELECT 1 FROM submissions
-        WHERE team_id = ${capRow.team_id} AND tile_id = ${capRow.tile_id}
-          AND item_id = ${itemId} AND status = 'approved' AND id != ${id}
-        LIMIT 1`;
-      if (dupRows.length > 0) {
-        res
-          .status(409)
-          .json({ error: "That item has already been approved for this tile" });
-        return;
-      }
+  const subRows = await sql`
+    SELECT s.team_id, s.tile_id, s.item_id,
+           t.item_ids, t.require_unique_items, t.item_requirements
+    FROM submissions s JOIN tiles t ON t.id = s.tile_id
+    WHERE s.id = ${id}`;
+  const sub = subRows[0];
+  if (!sub) {
+    respondReviewed(res, false);
+    return;
+  }
+
+  // A plain tile has no limit here on purpose, not even its required_count: a
+  // real 6th drop on a 5-required tile used to be stuck pending forever.
+  // Approving can only ever add credit, it can't un-complete a tile.
+  const tile = limitedTile(sub);
+  const itemIds = (sub.item_ids ?? []) as number[];
+  const effectiveItemId = itemId ?? (sub.item_id as number | null) ?? undefined;
+  const isUniqueItemTile =
+    tile.requireUniqueItems && !tile.itemRequirements && itemIds.length > 0;
+
+  if (effectiveItemId === undefined) {
+    if (tile.itemRequirements || isUniqueItemTile || decision === "set-item") {
+      res.status(400).json({ error: "Pick which item this screenshot shows first" });
+      return;
     }
-  }
-
-  const rows =
-    itemId !== undefined
-      ? await sql`
-        UPDATE submissions
-        SET status = ${decision}, reviewed_by = ${adminId}, reviewed_at = now(), item_id = ${itemId}
-        WHERE id = ${id} AND status = 'pending'
-        RETURNING id`
-      : await sql`
-        UPDATE submissions
-        SET status = ${decision}, reviewed_by = ${adminId}, reviewed_at = now()
-        WHERE id = ${id} AND status = 'pending'
-        RETURNING id`;
-
-  if (rows.length === 0) {
-    res.status(404).json({ error: "Pending submission not found" });
+    const rows = await sql`
+      UPDATE submissions
+      SET status = 'approved', reviewed_by = ${adminId}, reviewed_at = now()
+      WHERE id = ${id} AND status = 'pending'
+      RETURNING id`;
+    if (rows.length > 0) await postBingoDropWebhook(id);
+    respondReviewed(res, rows.length > 0);
     return;
   }
 
-  if (decision === "approved") {
-    await postBingoDropWebhook(id);
+  if (
+    (tile.itemRequirements && !limitsForItem(tile, effectiveItemId)) ||
+    (isUniqueItemTile && !itemIds.includes(effectiveItemId))
+  ) {
+    res.status(400).json({ error: "That item does not satisfy the requested tile" });
+    return;
   }
 
-  res.status(200).json({ ok: true });
+  const { approved, closedIds } = await approveItem({
+    id,
+    from: decision === "set-item" ? "approved" : "pending",
+    adminId,
+    teamId: sub.team_id,
+    tileId: sub.tile_id,
+    tile,
+    itemId: effectiveItemId,
+  });
+
+  if (!approved) {
+    if (closedIds.includes(id)) {
+      res.status(409).json({
+        error:
+          "This team already has that item approved, so this one was closed as a duplicate.",
+      });
+      return;
+    }
+    const now = await sql`SELECT status, item_id FROM submissions WHERE id = ${id}`;
+    const stillOpen =
+      decision === "set-item"
+        ? now[0]?.status === "approved" && now[0]?.item_id === null
+        : now[0]?.status === "pending";
+    if (stillOpen) {
+      res.status(409).json({
+        error: "This team already has that item approved, so this one is a duplicate.",
+      });
+      return;
+    }
+    respondReviewed(res, false);
+    return;
+  }
+
+  // Naming the item of an old approval isn't a new drop to announce.
+  if (decision === "approved") await postBingoDropWebhook(id);
+  respondReviewed(res, true);
+}
+
+function respondReviewed(res: VercelResponse, found: boolean) {
+  if (found) {
+    res.status(200).json({ ok: true });
+  } else {
+    res.status(404).json({ error: "Someone else already reviewed this submission" });
+  }
 }
 
 // Listing pending submissions and reviewing them are combined into one

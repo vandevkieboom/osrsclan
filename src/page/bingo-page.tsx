@@ -13,7 +13,8 @@ import {
 import {
   fetchAdminSubmissions,
   reviewSubmission,
-  type AdminSubmission,
+  type ReviewDecision,
+  type ReviewQueue,
 } from "../services/admin";
 import { TeamCard } from "../components/bingo/team-card";
 import { TileFace } from "../components/bingo/tile-face";
@@ -22,7 +23,7 @@ import { Lightbox } from "../components/bingo/lightbox";
 import { AdminReview } from "../components/bingo/admin-review";
 import {
   PLACEHOLDER_BOARD,
-  PLACEHOLDER_SUBMISSIONS,
+  PLACEHOLDER_REVIEW_QUEUE,
 } from "../components/bingo/placeholders";
 
 type View = "leaderboard" | "board" | "admin";
@@ -164,9 +165,7 @@ export function BingoPage() {
   }, [view]);
   const [selectedTileId, setSelectedTileId] = useState<number | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
-  const [submissions, setSubmissions] = useState<AdminSubmission[] | null>(
-    null,
-  );
+  const [reviewQueue, setReviewQueue] = useState<ReviewQueue | null>(null);
   // Review-queue narrowing — at a 200-person clan's scale the flat pending
   // list can span every team and every tile at once, so an admin needs a way
   // to focus. "grouped" (default) matches api/admin/submissions.ts's own
@@ -264,23 +263,25 @@ export function BingoPage() {
     void reloadBoard();
   }, [view]);
 
-  function reloadSubmissions() {
+  async function reloadSubmissions() {
     if (!isAdmin) {
-      Promise.resolve(null).then(setSubmissions);
+      await Promise.resolve(null).then(setReviewQueue);
       return;
     }
-    fetchAdminSubmissions("pending", {
+    await fetchAdminSubmissions("pending", {
       teamId: submissionTeamFilter ?? undefined,
       tileId: submissionTileFilter ?? undefined,
       sort: submissionSort,
     })
-      .then(setSubmissions)
+      .then(setReviewQueue)
       .catch(() =>
-        setSubmissions(import.meta.env.DEV ? PLACEHOLDER_SUBMISSIONS : null),
+        setReviewQueue(import.meta.env.DEV ? PLACEHOLDER_REVIEW_QUEUE : null),
       );
   }
 
-  useEffect(reloadSubmissions, [
+  useEffect(() => {
+    void reloadSubmissions();
+  }, [
     isAdmin,
     view,
     submissionTeamFilter,
@@ -314,19 +315,22 @@ export function BingoPage() {
 
   async function handleReview(
     id: number,
-    decision: "approved" | "rejected",
+    decision: ReviewDecision,
     itemId?: number,
   ) {
     setError(null);
     try {
       await reviewSubmission(id, decision, itemId);
-      reloadSubmissions();
       reloadBoard(true);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to review submission",
       );
     }
+    // Also after a refusal: that mostly means somebody else got there first,
+    // so what's on screen is out of date. Awaited so the row's buttons stay
+    // off until it has left the list.
+    await reloadSubmissions();
   }
 
   if (error && !board) {
@@ -412,8 +416,8 @@ export function BingoPage() {
               onClick={() => setView("admin")}
             >
               ADMIN REVIEW
-              {submissions && submissions.length > 0 && (
-                <span className="bingo-tab-badge">{submissions.length}</span>
+              {reviewQueue && reviewQueue.submissions.length > 0 && (
+                <span className="bingo-tab-badge">{reviewQueue.submissions.length}</span>
               )}
             </button>
           )}
@@ -590,7 +594,8 @@ export function BingoPage() {
               </div>
             </div>
             <AdminReview
-              submissions={submissions}
+              submissions={reviewQueue?.submissions ?? null}
+              approvedWithoutItem={reviewQueue?.approvedWithoutItem ?? []}
               sort={submissionSort}
               onReview={handleReview}
               onOpenLightbox={setLightboxUrl}

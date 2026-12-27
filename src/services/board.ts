@@ -2,7 +2,8 @@ import { upload } from "@vercel/blob/client";
 
 export interface BoardProof {
   id: number;
-  status: "pending" | "approved" | "rejected";
+  /** "duplicate": closed by the site because the team already had that item. */
+  status: "pending" | "approved" | "rejected" | "duplicate";
   proofUrl: string;
   submittedBy: string | null;
   submittedByAvatarUrl: string | null;
@@ -11,6 +12,8 @@ export interface BoardProof {
 
 export interface ItemRequirement {
   itemId: number;
+  /** Every item that counts toward requiredAmount; the first is itemId. */
+  itemIds: number[];
   name: string;
   requiredAmount: number;
   group: string | null;
@@ -51,6 +54,9 @@ export interface BoardTile {
   goalTarget: number | null;
   teamProgress: number | null;
   itemRequirementsStatus: ItemRequirementsStatus | null;
+  /** On a tile where each item only counts once: the items this team already
+   * has approved. Null on every other tile. */
+  approvedItemIds: number[] | null;
   /** Which OSRS items count toward this tile — every one of them for a
    * plain tile, or every item across every set for an advanced one (in
    * which case itemRequirementsStatus above is the one that actually

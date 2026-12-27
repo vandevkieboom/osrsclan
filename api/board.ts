@@ -135,7 +135,8 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
   // board until size grows back to cover them again.
   const tileRows = await sql`
     SELECT id, position, name, icon_url, required_count, category, description,
-           item_ids, goal_kind, goal_key, goal_target, item_requirements
+           item_ids, require_unique_items, goal_kind, goal_key, goal_target,
+           item_requirements
     FROM tiles WHERE position < ${slotCount} ORDER BY position`;
   const tiles = tileRows.map((t) => {
     const declaredItemIds = (t.item_ids ?? []) as number[];
@@ -155,7 +156,7 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
     // which is strictly better than the blank it had before.
     const itemIds = itemRequirements
       ? Array.from(
-          new Set([...declaredItemIds, ...itemRequirements.map((r) => r.itemId)]),
+          new Set([...declaredItemIds, ...itemRequirements.flatMap((r) => r.itemIds)]),
         )
       : declaredItemIds;
     const goalKind = t.goal_kind as "item" | "xp" | "kc";
@@ -178,6 +179,10 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
       goalKey,
       goalTarget: t.goal_target === null ? null : Number(t.goal_target),
       itemRequirements,
+      // The tiles where a manual upload has to say which item it shows and
+      // each item only counts once.
+      isUniqueItemTile:
+        Boolean(t.require_unique_items) && !itemRequirements && itemIds.length > 0,
     };
   });
 
@@ -221,6 +226,7 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
 
   const submissionRows = await sql`
     SELECT s.id, s.team_id, s.tile_id, s.status, s.proof_url, s.created_at, s.item_id,
+           s.reviewed_by,
            u.discord_global_name, u.discord_username, u.runescape_name,
            u.discord_id, u.discord_avatar_hash
     FROM submissions s
@@ -252,7 +258,7 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
     latestSubmittedBy: string | null;
     proofs: {
       id: number;
-      status: "pending" | "approved" | "rejected";
+      status: "pending" | "approved" | "rejected" | "duplicate";
       proofUrl: string;
       submittedBy: string | null;
       submittedByAvatarUrl: string | null;
@@ -277,7 +283,13 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
       proofs: [],
     };
 
-    if (row.status === "approved") current.approvedCount += 1;
+    // Closed by the site rather than by an admin: the team already had this
+    // item approved (see approveItem in api/admin/submissions.ts). Not the
+    // player's mistake, so it isn't shown or counted as a rejection.
+    const isDuplicate = row.status === "rejected" && row.reviewed_by === null;
+    if (isDuplicate) {
+      // Counts toward nothing.
+    } else if (row.status === "approved") current.approvedCount += 1;
     else if (row.status === "pending") current.pendingCount += 1;
     else current.rejectedCount += 1;
 
@@ -289,7 +301,7 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
       null;
     current.proofs.push({
       id: row.id,
-      status: row.status,
+      status: isDuplicate ? "duplicate" : row.status,
       proofUrl: row.proof_url,
       submittedBy:
         row.runescape_name ??
@@ -330,6 +342,7 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
           goalKey: t.goalKey,
           goalTarget: t.goalTarget,
           itemRequirementsStatus: null,
+          approvedItemIds: null,
           teamProgress,
           approvedCount: 0,
           pendingCount: 0,
@@ -399,6 +412,13 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
         goalKey: t.goalKey,
         goalTarget: t.goalTarget,
         itemRequirementsStatus,
+        // Null unless each item only counts once here; then the ones this
+        // team already has, so the page can stop offering them.
+        approvedItemIds: t.isUniqueItemTile
+          ? Array.from(
+              itemCountsByTeamTile.get(`${teamId}:${t.id}`)?.keys() ?? [],
+            )
+          : null,
         teamProgress: null,
         approvedCount,
         pendingCount,
@@ -658,10 +678,9 @@ async function submitTile(req: VercelRequest, res: VercelResponse) {
     res.status(400).json({ error: "tileId and proofUrl are required" });
     return;
   }
-  // Only meaningful for a tile using item_requirements (or the older
-  // require_unique_items) — the browser form only sends this when the tile
-  // actually asked for it (see TileDetailPanel); every other manual upload
-  // omits it exactly as before.
+  // Which item the player says it shows. Only asked for, and required, on a
+  // tile using item_requirements or require_unique_items; the website leaves it
+  // out everywhere else.
   const rawItemId = Number(req.body?.itemId);
   const itemId = Number.isInteger(rawItemId) && rawItemId > 0 ? rawItemId : undefined;
 

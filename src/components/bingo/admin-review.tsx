@@ -1,32 +1,35 @@
 import { useState } from "react";
-import type { AdminSubmission } from "../../services/admin";
-import type { ItemRequirementsStatus } from "../../services/board";
+import type { AdminSubmission, ReviewDecision } from "../../services/admin";
+import { itemIconUrl } from "../../services/board";
+import { useItemNames } from "../../hooks/useItemNames";
+import { buildItemOptions } from "./item-options";
 import { ItemRequirementsProgress } from "./item-requirements-progress";
+import { ItemSelect } from "./item-select";
+
+type ReviewHandler = (
+  id: number,
+  decision: ReviewDecision,
+  itemId?: number,
+) => Promise<void>;
 
 interface AdminReviewProps {
   submissions: AdminSubmission[] | null;
+  /** Approved uploads on a unique-items tile that nobody named the item of. */
+  approvedWithoutItem: AdminSubmission[];
   /** "grouped" (default) clusters by tile+team for spotting duplicates;
    * "oldest" is meant to show a flat, strictly-chronological queue for
    * clearing a launch-day backlog fastest - see groupSubmissions below for
    * why this has to change what's actually rendered, not just what's
    * requested from the server. */
   sort: "grouped" | "oldest";
-  onReview: (
-    id: number,
-    decision: "approved" | "rejected",
-    itemId?: number,
-  ) => void;
+  onReview: ReviewHandler;
   onOpenLightbox: (url: string) => void;
 }
 
 interface Group {
   key: string;
-  tileName: string;
-  teamName: string;
-  iconUrl: string;
-  requireUniqueItems: boolean;
-  alreadyApprovedItemIds: number[];
-  itemRequirementsStatus: ItemRequirementsStatus | null;
+  /** Everything about the tile and team, which all submissions here share. */
+  first: AdminSubmission;
   submissions: AdminSubmission[];
 }
 
@@ -34,28 +37,14 @@ interface Group {
 // api/admin/submissions.ts), so a single pass keeps that order — no separate
 // sort needed here.
 function groupByTileAndTeam(submissions: AdminSubmission[]): Group[] {
-  const groups: Group[] = [];
-  const byKey = new Map<string, Group>();
+  const groups = new Map<string, Group>();
   for (const sub of submissions) {
     const key = `${sub.tileId}:${sub.teamId}`;
-    let group = byKey.get(key);
-    if (!group) {
-      group = {
-        key,
-        tileName: sub.tileName,
-        teamName: sub.teamName,
-        iconUrl: sub.iconUrl,
-        requireUniqueItems: sub.requireUniqueItems,
-        alreadyApprovedItemIds: sub.alreadyApprovedItemIds,
-        itemRequirementsStatus: sub.itemRequirementsStatus,
-        submissions: [],
-      };
-      byKey.set(key, group);
-      groups.push(group);
-    }
-    group.submissions.push(sub);
+    const group = groups.get(key);
+    if (group) group.submissions.push(sub);
+    else groups.set(key, { key, first: sub, submissions: [sub] });
   }
-  return groups;
+  return [...groups.values()];
 }
 
 // One submission per "group", in the exact order the server sent them
@@ -68,107 +57,100 @@ function groupByTileAndTeam(submissions: AdminSubmission[]): Group[] {
 function groupOldestFirst(submissions: AdminSubmission[]): Group[] {
   return submissions.map((sub) => ({
     key: String(sub.id),
-    tileName: sub.tileName,
-    teamName: sub.teamName,
-    iconUrl: sub.iconUrl,
-    requireUniqueItems: sub.requireUniqueItems,
-    alreadyApprovedItemIds: sub.alreadyApprovedItemIds,
-    itemRequirementsStatus: sub.itemRequirementsStatus,
+    first: sub,
     submissions: [sub],
   }));
 }
 
 function SubmissionRow({
   sub,
-  requireUniqueItems,
-  itemRequirementsStatus,
+  itemName,
   onReview,
   onOpenLightbox,
 }: {
   sub: AdminSubmission;
-  requireUniqueItems: boolean;
-  itemRequirementsStatus: ItemRequirementsStatus | null;
-  onReview: AdminReviewProps["onReview"];
-  onOpenLightbox: AdminReviewProps["onOpenLightbox"];
+  itemName: (itemId: number) => string;
+  onReview: ReviewHandler;
+  onOpenLightbox: (url: string) => void;
 }) {
-  // Pre-filled when the plugin already tagged it; editable either way, since
-  // an admin reviewing a manual upload can type in what they see themselves.
-  const [itemIdText, setItemIdText] = useState(
-    sub.itemId != null ? String(sub.itemId) : "",
-  );
-  const [itemRequirementSelection, setItemRequirementSelection] = useState(
-    sub.itemId != null ? String(sub.itemId) : "",
-  );
-
-  function parsedItemId(): number | undefined {
-    if (itemRequirementsStatus) {
-      const n = Number(itemRequirementSelection);
-      return Number.isInteger(n) && n > 0 ? n : undefined;
+  // Starts at what the plugin found or the player picked; the reviewer can
+  // correct it, since they are the one actually looking at the screenshot.
+  const [itemId, setItemId] = useState(sub.itemId);
+  // A second click while the first is still on its way would be answered with
+  // "someone else already reviewed this".
+  const [isSaving, setIsSaving] = useState(false);
+  async function review(decision: ReviewDecision, pickedItemId?: number) {
+    setIsSaving(true);
+    try {
+      await onReview(sub.id, decision, pickedItemId);
+    } finally {
+      setIsSaving(false);
     }
-    const n = Number(itemIdText.trim());
-    return Number.isInteger(n) && n > 0 ? n : undefined;
   }
 
-  // Only the RuneLite plugin resolves item_id — a manual screenshot upload
-  // never does, and this project has no id-to-name lookup outside what an
-  // admin typed into item_requirements. So the tile's icon/name is shown
-  // only as a group heading (see the group header above), never here: it
-  // would make an unreviewed screenshot look like it was confirmed to show
-  // that specific item when nobody has actually checked that yet.
-  const knownName = itemRequirementsStatus?.perItem.find(
-    (i) => i.itemId === sub.itemId,
-  )?.name;
+  const isUniqueItemTile =
+    sub.requireUniqueItems &&
+    !sub.itemRequirementsStatus &&
+    sub.tileItemIds.length > 0;
+  // Same rule as the player's upload form (see TileDetailPanel): on a plain
+  // tile the item doesn't matter, so there is nothing to pick.
+  const needsItem = isUniqueItemTile || sub.itemRequirementsStatus !== null;
+  const options = needsItem
+    ? buildItemOptions(
+        {
+          itemRequirementsStatus: sub.itemRequirementsStatus,
+          itemIds: sub.tileItemIds,
+          usedUpItemIds: sub.alreadyApprovedItemIds,
+        },
+        itemName,
+      )
+    : [];
+  const picked = options.find((o) => o.itemId === itemId);
+  const isFixingApproval = sub.status === "approved";
+
+  const blockedReason = !needsItem
+    ? null
+    : !picked
+      ? "Pick which item this screenshot shows first"
+      : picked.full
+        ? "This team already has this item"
+        : null;
+
   // Narrowed to a local so the `onClick` closure below still knows it's a
   // string — TS drops property-access narrowing across a function boundary.
   const proofUrl = sub.proofUrl;
 
   return (
     <div className="bingo-admin-row">
-      {sub.itemId != null ? (
-        <img
-          src={`https://static.runelite.net/cache/item/icon/${sub.itemId}.png`}
-          alt=""
-          className="bingo-admin-icon"
-        />
+      {itemId != null ? (
+        <img src={itemIconUrl(itemId)} alt="" className="bingo-admin-icon" />
       ) : (
         <span className="bingo-admin-icon bingo-admin-icon--placeholder" aria-hidden="true" />
       )}
       <div className="bingo-admin-info">
         <div className="bingo-admin-meta">submitted by {sub.submittedBy}</div>
-        {sub.itemId != null && (
+        {itemId != null && (
           <div className="bingo-admin-meta bingo-admin-meta--item">
-            {knownName ?? `Item #${sub.itemId}`}
+            {picked?.name ?? itemName(itemId)}
           </div>
         )}
         <div className="bingo-admin-meta bingo-admin-meta--timestamp">
-          {new Date(sub.createdAt).toLocaleString()}
+          {itemSource(sub, itemId)} · {new Date(sub.createdAt).toLocaleString()}
         </div>
+        {picked?.full && (
+          <div className="bingo-admin-meta bingo-admin-meta--warning">
+            Duplicate: this team already has this item
+          </div>
+        )}
       </div>
-      {itemRequirementsStatus ? (
-        <select
-          className="admin-select bingo-admin-itemid-input"
-          value={itemRequirementSelection}
-          onChange={(e) => setItemRequirementSelection(e.target.value)}
-          title="Which item this screenshot shows"
-        >
-          <option value="">Which item?</option>
-          {itemRequirementsStatus.perItem.map((i) => (
-            <option key={i.itemId} value={i.itemId}>
-              {i.name} ({i.currentAmount}/{i.requiredAmount})
-            </option>
-          ))}
-        </select>
-      ) : (
-        requireUniqueItems && (
-          <input
-            type="text"
-            className="admin-input bingo-admin-itemid-input"
-            placeholder="Item ID"
-            value={itemIdText}
-            onChange={(e) => setItemIdText(e.target.value)}
-            title="Which item this screenshot shows — required to check it isn't a duplicate for this team's tile"
-          />
-        )
+      {needsItem && (
+        <ItemSelect
+          options={options}
+          value={itemId}
+          onChange={setItemId}
+          placeholder="Which item?"
+          className="admin-select bingo-admin-item-select"
+        />
       )}
       {proofUrl && (
         // A button that opens the same click-to-zoom Lightbox the player
@@ -187,20 +169,32 @@ function SubmissionRow({
       <button
         type="button"
         className="bingo-admin-approve"
-        disabled={itemRequirementsStatus != null && parsedItemId() === undefined}
-        title={
-          itemRequirementsStatus != null && parsedItemId() === undefined
-            ? "Pick which item this screenshot shows first"
-            : undefined
+        disabled={isSaving || blockedReason !== null}
+        title={blockedReason ?? undefined}
+        onClick={() =>
+          review(
+            isFixingApproval ? "set-item" : "approved",
+            itemId ?? undefined,
+          )
         }
-        onClick={() => onReview(sub.id, "approved", parsedItemId())}
       >
-        APPROVE
+        {isFixingApproval ? "SAVE ITEM" : "APPROVE"}
       </button>
       <button
         type="button"
         className="bingo-admin-reject"
-        onClick={() => onReview(sub.id, "rejected", parsedItemId())}
+        disabled={isSaving}
+        onClick={() => {
+          if (!isFixingApproval) {
+            review("rejected");
+          } else if (
+            window.confirm(
+              `Undo this approval? ${sub.teamName} loses this one on ${sub.tileName}.`,
+            )
+          ) {
+            review("undo-approval");
+          }
+        }}
       >
         REJECT
       </button>
@@ -208,61 +202,113 @@ function SubmissionRow({
   );
 }
 
+/** Who says it's this item, so a reviewer knows how much to trust it. */
+function itemSource(sub: AdminSubmission, itemId: number | null): string {
+  if (itemId !== null && itemId !== sub.itemId) return "Picked by you";
+  if (!sub.uploadedByHand) return "Found by the plugin";
+  return sub.itemId !== null ? "Picked by player" : "Uploaded by hand";
+}
+
+function SubmissionGroup({
+  group,
+  itemName,
+  onReview,
+  onOpenLightbox,
+}: {
+  group: Group;
+  itemName: (itemId: number) => string;
+  onReview: ReviewHandler;
+  onOpenLightbox: (url: string) => void;
+}) {
+  const { first } = group;
+  return (
+    <div className="bingo-admin-group">
+      <div className="bingo-admin-group-header">
+        {first.iconUrl ? (
+          <img src={first.iconUrl} alt="" className="bingo-admin-icon" />
+        ) : (
+          <span className="bingo-admin-icon bingo-admin-icon--placeholder" aria-hidden="true" />
+        )}
+        <div className="bingo-admin-tile-name">
+          {first.tileName} — {first.teamName}
+        </div>
+        {first.requireUniqueItems && !first.itemRequirementsStatus && (
+          <span className="bingo-admin-unique-badge">Unique items required</span>
+        )}
+      </div>
+      {first.itemRequirementsStatus ? (
+        <ItemRequirementsProgress status={first.itemRequirementsStatus} />
+      ) : (
+        first.requireUniqueItems &&
+        first.alreadyApprovedItemIds.length > 0 && (
+          <div className="bingo-admin-group-context">
+            Already approved for this team:{" "}
+            {first.alreadyApprovedItemIds.map(itemName).join(", ")}
+          </div>
+        )
+      )}
+      {group.submissions.map((sub) => (
+        <SubmissionRow
+          key={sub.id}
+          sub={sub}
+          itemName={itemName}
+          onReview={onReview}
+          onOpenLightbox={onOpenLightbox}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function AdminReview({
   submissions,
+  approvedWithoutItem,
   sort,
   onReview,
   onOpenLightbox,
 }: AdminReviewProps) {
-  if (!submissions || submissions.length === 0) {
-    return <div className="bingo-admin-empty">No pending submissions.</div>;
-  }
+  const pending = submissions ?? [];
+  const itemName = useItemNames(
+    pending.length > 0 || approvedWithoutItem.length > 0,
+  );
 
-  const groups = sort === "oldest" ? groupOldestFirst(submissions) : groupByTileAndTeam(submissions);
+  const renderGroup = (group: Group) => (
+    <SubmissionGroup
+      key={group.key}
+      group={group}
+      itemName={itemName}
+      onReview={onReview}
+      onOpenLightbox={onOpenLightbox}
+    />
+  );
 
   return (
-    <div className="bingo-admin-list">
-      {groups.map((group) => (
-        <div key={group.key} className="bingo-admin-group">
-          <div className="bingo-admin-group-header">
-            {group.iconUrl ? (
-              <img src={group.iconUrl} alt="" className="bingo-admin-icon" />
-            ) : (
-              <span className="bingo-admin-icon bingo-admin-icon--placeholder" aria-hidden="true" />
-            )}
-            <div className="bingo-admin-tile-name">
-              {group.tileName} — {group.teamName}
-            </div>
-            {group.requireUniqueItems && !group.itemRequirementsStatus && (
-              <span className="bingo-admin-unique-badge">
-                Unique items required
-              </span>
-            )}
-          </div>
-          {group.itemRequirementsStatus ? (
-            <ItemRequirementsProgress status={group.itemRequirementsStatus} />
-          ) : (
-            group.requireUniqueItems &&
-            group.alreadyApprovedItemIds.length > 0 && (
-              <div className="bingo-admin-group-context">
-                Already approved for this team: item id
-                {group.alreadyApprovedItemIds.length > 1 ? "s" : ""}{" "}
-                {group.alreadyApprovedItemIds.join(", ")}
-              </div>
-            )
-          )}
-          {group.submissions.map((sub) => (
-            <SubmissionRow
-              key={sub.id}
-              sub={sub}
-              requireUniqueItems={group.requireUniqueItems}
-              itemRequirementsStatus={group.itemRequirementsStatus}
-              onReview={onReview}
-              onOpenLightbox={onOpenLightbox}
-            />
-          ))}
+    <>
+      {pending.length === 0 ? (
+        <div className="bingo-admin-empty">No pending submissions.</div>
+      ) : (
+        <div className="bingo-admin-list">
+          {(sort === "oldest"
+            ? groupOldestFirst(pending)
+            : groupByTileAndTeam(pending)
+          ).map(renderGroup)}
         </div>
-      ))}
-    </div>
+      )}
+      {approvedWithoutItem.length > 0 && (
+        <section className="bingo-admin-missing-items">
+          <h3 className="bingo-admin-missing-items-title">
+            Approved without an item ({approvedWithoutItem.length})
+          </h3>
+          <p className="bingo-admin-missing-items-hint">
+            These count for the team, but nobody filled in which item they are,
+            so the site can't spot a second one. Open the proof and pick the
+            item. If it's greyed out, the team already has it: reject this one.
+          </p>
+          <div className="bingo-admin-list">
+            {groupByTileAndTeam(approvedWithoutItem).map(renderGroup)}
+          </div>
+        </section>
+      )}
+    </>
   );
 }
