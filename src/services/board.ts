@@ -2,13 +2,11 @@ import { upload } from "@vercel/blob/client";
 
 export interface BoardProof {
   id: number;
-  /** "duplicate": a real drop of something the team already had, so it doesn't
-   * count. Shown as an extra drop, not as a rejection. */
+  /** "duplicate": closed by the site because a teammate's drop of the same item
+   * was approved first. */
   status: "pending" | "approved" | "rejected" | "duplicate";
   /** Null for an upload by hand on a tile that doesn't ask for the item. */
   itemId: number | null;
-  /** Null for a "duplicate" the plugin sent after the team had the item: only
-   * the drop is remembered then, not its screenshot. */
   proofUrl: string | null;
   submittedBy: string | null;
   submittedByAvatarUrl: string | null;

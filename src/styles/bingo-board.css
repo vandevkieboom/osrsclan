@@ -192,13 +192,6 @@
   border-color: #3a2224;
 }
 
-/* An extra drop: no screenshot to open. */
-.bingo-detail-contributor--static,
-.bingo-detail-contributor--static:hover {
-  border-color: #241d1d;
-  cursor: default;
-}
-
 .bingo-detail-contributor-avatar {
   width: 22px;
   height: 22px;
@@ -271,8 +264,20 @@
   border-color: #3a2224;
 }
 
-.bingo-detail-rejected > summary {
-  cursor: pointer;
+/* The page's own tabs, sized for the panel. */
+.bingo-detail-tabs {
+  gap: 0.4rem;
+  margin: 0 0 0.7rem;
+}
+
+.bingo-detail-tabs .bingo-tab {
+  padding: 0.4rem 0.7rem;
+  font-size: 10px;
+}
+
+/* Shared with the review queue, where its row already spaces it. */
+.bingo-detail-card .bingo-admin-req-progress {
+  margin-bottom: 0.9rem;
 }
 
 .bingo-detail-submit {

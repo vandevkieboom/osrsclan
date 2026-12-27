@@ -12,27 +12,12 @@ import { ItemRequirementsProgress } from "./item-requirements-progress";
 import { ItemSelect } from "./item-select";
 
 /** The corner icon on a screenshot, in the style of the board's own tiles. */
-const PROOF_BADGES: Partial<Record<BoardProof["status"], string>> = {
+const PROOF_BADGES: Record<BoardProof["status"], string> = {
   approved: "✓",
   pending: "⏳",
   rejected: "✕",
+  duplicate: "✕",
 };
-
-/** Real drops of something the team already had, one entry per player and item. */
-function groupExtraDrops(proofs: BoardProof[]) {
-  const groups = new Map<
-    string,
-    { key: string; first: BoardProof; count: number }
-  >();
-  for (const p of proofs) {
-    if (p.status !== "duplicate") continue;
-    const key = `${p.submittedBy}:${p.itemId}`;
-    const group = groups.get(key);
-    if (group) group.count += 1;
-    else groups.set(key, { key, first: p, count: 1 });
-  }
-  return [...groups.values()];
-}
 
 function ProofAvatar({ proof }: { proof: BoardProof }) {
   return proof.submittedByAvatarUrl ? (
@@ -134,6 +119,69 @@ function ProofShots({
   );
 }
 
+/** What counts for the team, and behind a second tab what doesn't, so nobody's
+ * upload just vanishes. Without anything in the second there is no tab bar. */
+function ProofSection({
+  proofs,
+  itemName,
+  onOpenLightbox,
+}: {
+  proofs: BoardProof[];
+  itemName: ((itemId: number) => string) | null;
+  onOpenLightbox: (url: string) => void;
+}) {
+  const [tab, setTab] = useState<"counted" | "not-counted">("counted");
+  const counted = proofs.filter(
+    (p) => p.status === "approved" || p.status === "pending",
+  );
+  const notCounted = proofs.filter(
+    (p) => p.status === "rejected" || p.status === "duplicate",
+  );
+  const showNotCounted = tab === "not-counted" && notCounted.length > 0;
+  const shown = showNotCounted ? notCounted : counted;
+
+  return (
+    <>
+      {notCounted.length > 0 ? (
+        <div className="bingo-tabs bingo-detail-tabs">
+          <button
+            type="button"
+            className={`bingo-tab${showNotCounted ? "" : " active"}`}
+            onClick={() => setTab("counted")}
+          >
+            CONTRIBUTORS
+          </button>
+          <button
+            type="button"
+            className={`bingo-tab${showNotCounted ? " active" : ""}`}
+            onClick={() => setTab("not-counted")}
+          >
+            NOT COUNTED ({notCounted.length})
+          </button>
+        </div>
+      ) : (
+        <div className="bingo-detail-section-label">Contributors</div>
+      )}
+
+      {shown.length > 0 ? (
+        <>
+          <ProofList
+            proofs={shown}
+            itemName={itemName}
+            onOpenLightbox={onOpenLightbox}
+          />
+          <div className="bingo-detail-section-label">
+            Screenshots ({shown.length})
+          </div>
+          <ProofShots proofs={shown} onOpenLightbox={onOpenLightbox} />
+        </>
+      ) : (
+        <div className="admin-empty">No submissions yet.</div>
+      )}
+    </>
+  );
+}
+
 export function TileDetailPanel({
   tile,
   accentColor,
@@ -187,14 +235,6 @@ export function TileDetailPanel({
       </div>
     );
   }
-
-  // Rejections and extra drops are kept visible, so nobody's upload just
-  // vanishes, but apart from what the team actually has.
-  const counted = tile.proofs.filter(
-    (p) => p.status === "approved" || p.status === "pending",
-  );
-  const rejected = tile.proofs.filter((p) => p.status === "rejected");
-  const extraDrops = groupExtraDrops(tile.proofs);
 
   const isItemGoal = tile.goalKind === "item";
   const pct = isItemGoal
@@ -358,73 +398,13 @@ export function TileDetailPanel({
       )}
 
       {isItemGoal && (
-        <>
-          <div className="bingo-detail-section-label">Contributors</div>
-          {counted.length > 0 ? (
-            <ProofList
-              proofs={counted}
-              itemName={hasItemList ? itemName : null}
-              onOpenLightbox={onOpenLightbox}
-            />
-          ) : (
-            <div className="admin-empty">No submissions yet.</div>
-          )}
-
-          {counted.length > 0 && (
-            <>
-              <div className="bingo-detail-section-label">
-                Screenshots ({counted.length})
-              </div>
-              <ProofShots proofs={counted} onOpenLightbox={onOpenLightbox} />
-            </>
-          )}
-
-          {extraDrops.length > 0 && (
-            <>
-              <div className="bingo-detail-section-label">
-                Extra drops (team already had these)
-              </div>
-              <div className="bingo-detail-contributors">
-                {extraDrops.map(({ key, first, count }) => (
-                  <div
-                    key={key}
-                    className="bingo-detail-contributor bingo-detail-contributor--static"
-                  >
-                    <ProofAvatar proof={first} />
-                    <div className="bingo-detail-contributor-info">
-                      <div className="bingo-detail-contributor-name">
-                        {first.submittedBy ?? "Unknown"}
-                      </div>
-                      <div className="bingo-detail-contributor-item">
-                        {first.itemId === null
-                          ? "Item not specified"
-                          : itemName(first.itemId)}
-                      </div>
-                    </div>
-                    <span className="bingo-proof-pill bingo-proof-pill--extra">
-                      ×{count}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          {rejected.length > 0 && (
-            // Keyed so opening it on one tile doesn't open it on the next.
-            <details key={tile.tileId} className="bingo-detail-rejected">
-              <summary className="bingo-detail-section-label">
-                Rejected ({rejected.length})
-              </summary>
-              <ProofList
-                proofs={rejected}
-                itemName={hasItemList ? itemName : null}
-                onOpenLightbox={onOpenLightbox}
-              />
-              <ProofShots proofs={rejected} onOpenLightbox={onOpenLightbox} />
-            </details>
-          )}
-        </>
+        // Keyed so every tile opens on its contributors.
+        <ProofSection
+          key={`${viewingTeamName}:${tile.tileId}`}
+          proofs={tile.proofs}
+          itemName={hasItemList ? itemName : null}
+          onOpenLightbox={onOpenLightbox}
+        />
       )}
 
       {!isItemGoal ? (

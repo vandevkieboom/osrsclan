@@ -634,14 +634,7 @@ export async function maybeReconcileGoalProgress(
 
 export type ProofValidation =
   | { ok: true }
-  | {
-      ok: false;
-      status: number;
-      error: string;
-      /** A valid drop, refused only because the team has all it can use of
-       * that item. See recordExtraDrop. */
-      isExtraDrop?: true;
-    };
+  | { ok: false; status: number; error: string };
 
 /**
  * One entry in a tile's item_requirements (see db/schema.sql) — richer than
@@ -867,7 +860,6 @@ export async function validateProofSubmission(opts: {
         ok: false,
         status: 409,
         error: `${requirements[0].name} already at required amount (${requirements[0].requiredAmount})`,
-        isExtraDrop: true,
       };
     }
     return { ok: true };
@@ -907,7 +899,6 @@ export async function validateProofSubmission(opts: {
           ok: false,
           status: 409,
           error: "That item has already been submitted for this tile",
-          isExtraDrop: true,
         };
       }
     }
@@ -928,26 +919,6 @@ export async function validateProofSubmission(opts: {
   }
 
   return { ok: true };
-}
-
-/**
- * Remembers a drop that was refused because the team already had the item, so
- * the player who got it is still on the tile. Stored the way approveItem
- * (api/admin/submissions.ts) closes a duplicate, rejected without a reviewer,
- * which is what keeps it out of every count and out of the review queue. The
- * screenshot isn't kept: nobody has to review it.
- */
-export async function recordExtraDrop(opts: {
-  teamId: number;
-  tileId: number;
-  submittedBy: number;
-  itemId: number;
-}): Promise<void> {
-  await sql`
-    INSERT INTO submissions
-      (team_id, tile_id, status, submitted_by, item_id, reviewed_at)
-    VALUES
-      (${opts.teamId}, ${opts.tileId}, 'rejected', ${opts.submittedBy}, ${opts.itemId}, now())`;
 }
 
 /** Records a pending tile-proof submission. Call validateProofSubmission first. */

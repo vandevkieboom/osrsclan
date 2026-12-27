@@ -12,7 +12,7 @@ export function TileFace({
   isUploading: boolean;
   onClick: () => void;
 }) {
-  // Only who counts, or still might: not a rejection or an extra drop.
+  // Only who counts, or still might: not a rejection or a duplicate.
   const contributors = Array.from(
     tile.proofs
       .filter((p) => p.status === "approved" || p.status === "pending")

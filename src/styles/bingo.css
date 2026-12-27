@@ -303,7 +303,7 @@
   color: #f1a19d;
 }
 
-.bingo-proof-pill--extra {
+.bingo-proof-pill--duplicate {
   background: #262021;
   color: #b3a5a3;
 }
@@ -509,6 +509,10 @@ select.bingo-admin-item-select {
 
 .bingo-corner-badge--rejected {
   background: #a3241a;
+}
+
+.bingo-corner-badge--duplicate {
+  background: #6b5d5b;
 }
 
 .bingo-admin-req-hint {

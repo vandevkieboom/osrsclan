@@ -14,7 +14,6 @@ import {
   getOrCreateBoardConfig,
   getTeamGoalProgress,
   parseItemRequirements,
-  recordExtraDrop,
   recordProofSubmission,
   validateProofSubmission,
 } from "./_lib/board.js";
@@ -286,9 +285,8 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
     };
 
     // Closed by the site rather than by an admin: the team already had this
-    // item approved (see approveItem in api/admin/submissions.ts, and
-    // recordExtraDrop). Not the player's mistake, so it isn't shown or counted
-    // as a rejection.
+    // item approved (see approveItem in api/admin/submissions.ts). Not the
+    // player's mistake, so it isn't shown or counted as a rejection.
     const isDuplicate = row.status === "rejected" && row.reviewed_by === null;
     if (isDuplicate) {
       // Counts toward nothing.
@@ -775,18 +773,6 @@ async function submitPluginProof(req: VercelRequest, res: VercelResponse) {
     itemId,
   });
   if (!validation.ok) {
-    // Still answered as a refusal, which the plugin keeps quiet about. It also
-    // means no notifyBoardChanged: an extra drop changes no progress, so it can
-    // appear with the board's next real change instead of making every plugin
-    // fetch the board for it.
-    if (validation.isExtraDrop && itemId !== undefined) {
-      await recordExtraDrop({
-        teamId: user.teamId,
-        tileId,
-        submittedBy: user.id,
-        itemId,
-      });
-    }
     res.status(validation.status).json({ error: validation.error });
     return;
   }
