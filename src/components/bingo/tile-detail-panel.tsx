@@ -34,9 +34,7 @@ export function TileDetailPanel({
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const needsItemPick =
     !!tile && (!!tile.itemRequirementsStatus || !!tile.approvedItemIds);
-  const itemName = useItemNames(
-    needsItemPick || !!tile?.proofs.some((p) => p.itemId !== null),
-  );
+  const itemName = useItemNames(needsItemPick);
 
   // A newly selected tile shouldn't carry over the previous tile's pending
   // (unsubmitted) screenshot choice.
@@ -235,7 +233,9 @@ export function TileDetailPanel({
                     <div className="bingo-detail-contributor-name">
                       {p.submittedBy ?? "Unknown"}
                     </div>
-                    {p.itemId !== null && (
+                    {/* Not on a plain tile: only the plugin's uploads have an
+                        item there, which made the others look incomplete. */}
+                    {needsItemPick && p.itemId !== null && (
                       <div className="bingo-detail-contributor-item">
                         {itemName(p.itemId)}
                       </div>
