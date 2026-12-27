@@ -314,6 +314,10 @@
   gap: 24px;
 }
 
+.bingo-admin-list--compact {
+  gap: 8px;
+}
+
 /* Review-queue narrowing — team/tile filters plus a grouped/oldest-first
    toggle, so a 200-person clan's worth of pending submissions doesn't have
    to be scanned as one undifferentiated list. */
@@ -553,6 +557,47 @@ select.bingo-admin-item-select {
 
 .bingo-admin-meta--warning {
   color: #f3d58d;
+}
+
+/* Folded below the queue: only needed after a misclick. */
+.bingo-admin-recent {
+  margin-top: 32px;
+  border: 1px solid #2a1315;
+  border-radius: 8px;
+  padding: 0 1.25rem;
+}
+
+.bingo-admin-recent > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.8rem 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  cursor: pointer;
+  list-style: none;
+}
+
+.bingo-admin-recent > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The same arrow as the dropdowns. */
+.bingo-admin-recent > summary::after {
+  content: "";
+  width: 10px;
+  height: 7px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath fill='%23c9b8b6' d='M1 1l5 5 5-5'/%3E%3C/svg%3E")
+    no-repeat center / contain;
+}
+
+.bingo-admin-recent[open] > summary::after {
+  transform: rotate(180deg);
+}
+
+.bingo-admin-recent[open] {
+  padding-bottom: 1.25rem;
 }
 
 /* Approvals from before a manual upload had to name its item. */

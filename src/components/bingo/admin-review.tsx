@@ -16,6 +16,8 @@ interface AdminReviewProps {
   submissions: AdminSubmission[] | null;
   /** Approved uploads on a unique-items tile that nobody named the item of. */
   approvedWithoutItem: AdminSubmission[];
+  /** The last approvals, newest first. */
+  recentlyApproved: AdminSubmission[];
   /** "grouped" (default) clusters by tile+team for spotting duplicates;
    * "oldest" is meant to show a flat, strictly-chronological queue for
    * clearing a launch-day backlog fastest - see groupSubmissions below for
@@ -258,16 +260,92 @@ function SubmissionGroup({
   );
 }
 
+function ApprovedRow({
+  sub,
+  itemName,
+  onReview,
+  onOpenLightbox,
+}: {
+  sub: AdminSubmission;
+  itemName: (itemId: number) => string;
+  onReview: ReviewHandler;
+  onOpenLightbox: (url: string) => void;
+}) {
+  const [isSaving, setIsSaving] = useState(false);
+  const { proofUrl, reviewedAt } = sub;
+  const iconUrl = sub.itemId !== null ? itemIconUrl(sub.itemId) : sub.iconUrl;
+
+  async function undo() {
+    if (
+      !window.confirm(
+        `Undo this approval? It stops counting for ${sub.teamName} on ${sub.tileName} and goes back to the review list.`,
+      )
+    ) {
+      return;
+    }
+    setIsSaving(true);
+    try {
+      await onReview(sub.id, "reopen");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <div className="bingo-admin-row">
+      {iconUrl ? (
+        <img src={iconUrl} alt="" className="bingo-admin-icon" />
+      ) : (
+        <span className="bingo-admin-icon bingo-admin-icon--placeholder" aria-hidden="true" />
+      )}
+      <div className="bingo-admin-info">
+        <div className="bingo-admin-tile-name">
+          {sub.tileName} — {sub.teamName}
+        </div>
+        <div className="bingo-admin-meta">
+          {sub.itemId !== null ? itemName(sub.itemId) : "Item not specified"} ·
+          submitted by {sub.submittedBy}
+        </div>
+        {reviewedAt && (
+          <div className="bingo-admin-meta bingo-admin-meta--timestamp">
+            Approved {new Date(reviewedAt).toLocaleString()}
+          </div>
+        )}
+      </div>
+      {proofUrl && (
+        <button
+          type="button"
+          className="bingo-admin-proof-link"
+          onClick={() => onOpenLightbox(proofUrl)}
+        >
+          View proof
+        </button>
+      )}
+      <button
+        type="button"
+        className="bingo-admin-reject"
+        disabled={isSaving}
+        onClick={undo}
+      >
+        UNDO
+      </button>
+    </div>
+  );
+}
+
 export function AdminReview({
   submissions,
   approvedWithoutItem,
+  recentlyApproved,
   sort,
   onReview,
   onOpenLightbox,
 }: AdminReviewProps) {
   const pending = submissions ?? [];
   const itemName = useItemNames(
-    pending.length > 0 || approvedWithoutItem.length > 0,
+    pending.length > 0 ||
+      approvedWithoutItem.length > 0 ||
+      recentlyApproved.length > 0,
   );
 
   const renderGroup = (group: Group) => (
@@ -306,6 +384,27 @@ export function AdminReview({
             {groupByTileAndTeam(approvedWithoutItem).map(renderGroup)}
           </div>
         </section>
+      )}
+      {recentlyApproved.length > 0 && (
+        <details className="bingo-admin-recent">
+          <summary>Recently approved</summary>
+          <p className="bingo-admin-missing-items-hint">
+            Approved one by mistake? Undo puts it back in the review list, where
+            you can reject it or change the item. These are the last 20: use the
+            team and tile filters above to find an older one.
+          </p>
+          <div className="bingo-admin-list bingo-admin-list--compact">
+            {recentlyApproved.map((sub) => (
+              <ApprovedRow
+                key={sub.id}
+                sub={sub}
+                itemName={itemName}
+                onReview={onReview}
+                onOpenLightbox={onOpenLightbox}
+              />
+            ))}
+          </div>
+        </details>
       )}
     </>
   );

@@ -86,6 +86,8 @@ export interface AdminSubmission {
   tileItemIds: number[];
   submittedBy: string;
   createdAt: string;
+  /** Only filled in ReviewQueue.recentlyApproved. */
+  reviewedAt: string | null;
   /** Set by the plugin, by the player's own pick, or by an admin. */
   itemId: number | null;
   /** A screenshot uploaded on the website rather than sent by the plugin. */
@@ -97,17 +99,21 @@ export interface AdminSubmission {
   itemRequirementsStatus: ItemRequirementsStatus | null;
 }
 
-/** "set-item"/"undo-approval" are for approvals that never got an item. */
+/** "set-item"/"undo-approval" are for approvals that never got an item;
+ * "reopen" puts any approval back up for review. */
 export type ReviewDecision =
   | "approved"
   | "rejected"
   | "set-item"
-  | "undo-approval";
+  | "undo-approval"
+  | "reopen";
 
 export interface ReviewQueue {
   submissions: AdminSubmission[];
   /** Only filled when asking for pending submissions. */
   approvedWithoutItem: AdminSubmission[];
+  /** The last approvals, newest first, for undoing one. */
+  recentlyApproved: AdminSubmission[];
 }
 
 async function json<T>(res: Response): Promise<T> {

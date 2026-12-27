@@ -178,6 +178,7 @@ export const PLACEHOLDER_BOARD: BoardData = {
 };
 export const PLACEHOLDER_REVIEW_QUEUE: ReviewQueue = {
   approvedWithoutItem: [],
+  recentlyApproved: [],
   submissions: [
     {
       id: 1,
@@ -193,6 +194,7 @@ export const PLACEHOLDER_REVIEW_QUEUE: ReviewQueue = {
       uploadedByHand: true,
       submittedBy: "SomePlayer",
       createdAt: "2026-08-02T00:00:00.000Z",
+      reviewedAt: null,
       itemId: null,
       alreadyApprovedItemIds: [],
       itemRequirementsStatus: null,
@@ -211,6 +213,7 @@ export const PLACEHOLDER_REVIEW_QUEUE: ReviewQueue = {
       uploadedByHand: true,
       submittedBy: "AnotherPlayer",
       createdAt: "2026-08-02T00:00:00.000Z",
+      reviewedAt: null,
       itemId: null,
       alreadyApprovedItemIds: [],
       itemRequirementsStatus: null,

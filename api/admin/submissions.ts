@@ -78,6 +78,9 @@ async function postBingoDropWebhook(submissionId: number) {
   }
 }
 
+/** How many approvals the review screen lists for undoing one. */
+const RECENTLY_APPROVED_LIMIT = 20;
+
 async function listSubmissions(req: VercelRequest, res: VercelResponse) {
   const status =
     typeof req.query.status === "string" ? req.query.status : "pending";
@@ -188,6 +191,7 @@ async function listSubmissions(req: VercelRequest, res: VercelResponse) {
         r.discord_username ??
         "Unknown",
       createdAt: r.created_at,
+      reviewedAt: r.reviewed_at ?? null,
     };
   };
 
@@ -234,9 +238,34 @@ async function listSubmissions(req: VercelRequest, res: VercelResponse) {
         ORDER BY ti.name ASC, t.name ASC, s.created_at ASC, s.id ASC`
       : [];
 
+  // For undoing a misclick. The ones above have their own list already.
+  const recentRows =
+    status === "pending"
+      ? await sql`
+        SELECT s.id, s.status, s.proof_url, s.created_at, s.item_id,
+               s.team_id, s.tile_id, s.reviewed_at,
+               t.name AS team_name, ti.name AS tile_name, ti.icon_url,
+               ti.item_ids,
+               ti.require_unique_items, ti.item_requirements,
+               u.discord_username, u.discord_global_name, u.runescape_name
+        FROM submissions s
+        JOIN teams t ON t.id = s.team_id
+        JOIN tiles ti ON ti.id = s.tile_id
+        LEFT JOIN users u ON u.id = s.submitted_by
+        WHERE s.status = 'approved'
+          AND NOT (s.item_id IS NULL
+            AND ti.require_unique_items AND ti.item_requirements IS NULL
+            AND cardinality(ti.item_ids) > 0)
+          AND (${teamId}::bigint IS NULL OR s.team_id = ${teamId})
+          AND (${tileId}::bigint IS NULL OR s.tile_id = ${tileId})
+        ORDER BY s.reviewed_at DESC NULLS LAST, s.id DESC
+        LIMIT ${RECENTLY_APPROVED_LIMIT}`
+      : [];
+
   res.status(200).json({
     submissions: rows.filter((r) => !hidden.has(r.id)).map(toSubmission),
     approvedWithoutItem: untaggedRows.map(toSubmission),
+    recentlyApproved: recentRows.map(toSubmission),
   });
 }
 
@@ -336,6 +365,56 @@ async function approveItem(opts: {
   };
 }
 
+/**
+ * Puts an approved submission back up for review, together with the drops
+ * approveItem closed as its duplicates and that could count again now: once
+ * this one is rejected, one of those may be the real one. Until then
+ * splitReserves keeps them out of the queue.
+ */
+async function reopenSubmission(id: number): Promise<boolean> {
+  const rows = await sql`
+    SELECT s.team_id, s.tile_id, s.item_id,
+           t.require_unique_items, t.item_requirements
+    FROM submissions s JOIN tiles t ON t.id = s.tile_id
+    WHERE s.id = ${id} AND s.status = 'approved'`;
+  const sub = rows[0];
+  if (!sub) return false;
+  const related = JSON.stringify(
+    sub.item_id === null
+      ? []
+      : relatedItemLimits(limitedTile(sub), sub.item_id as number),
+  );
+  // The same lock as approveItem, so this can't cross an approval halfway.
+  const [, reopened] = await sql.transaction(
+    [
+      sql`SELECT pg_advisory_xact_lock(${sub.team_id}::int, ${sub.tile_id}::int)`,
+      sql`
+        UPDATE submissions
+        SET status = 'pending', reviewed_by = NULL, reviewed_at = NULL
+        WHERE id = ${id} AND status = 'approved'
+        RETURNING id`,
+      sql`
+        UPDATE submissions d
+        SET status = 'pending', reviewed_at = NULL
+        FROM jsonb_array_elements(${related}::jsonb) i
+        WHERE d.team_id = ${sub.team_id} AND d.tile_id = ${sub.tile_id}
+          AND d.status = 'rejected' AND d.reviewed_by IS NULL
+          AND d.item_id = (i->>'itemId')::int
+          AND EXISTS (
+            SELECT 1 FROM jsonb_array_elements(i->'limits') l
+            WHERE (
+              SELECT COUNT(*) FROM submissions a
+              WHERE a.team_id = d.team_id AND a.tile_id = d.tile_id
+                AND a.status = 'approved'
+                AND l->'itemIds' @> to_jsonb(a.item_id)
+            ) < (l->>'requiredAmount')::int
+          )`,
+    ],
+    { isolationLevel: "ReadCommitted" },
+  );
+  return reopened.length > 0;
+}
+
 async function reviewSubmission(
   req: VercelRequest,
   res: VercelResponse,
@@ -346,7 +425,14 @@ async function reviewSubmission(
   const rawItemId = Number(req.body?.itemId);
   const itemId = Number.isInteger(rawItemId) && rawItemId > 0 ? rawItemId : undefined;
   // "set-item" and "undo-approval" are only for the approvedWithoutItem list.
-  const DECISIONS = ["approved", "rejected", "set-item", "undo-approval"];
+  // "reopen" works on any approval.
+  const DECISIONS = [
+    "approved",
+    "rejected",
+    "set-item",
+    "undo-approval",
+    "reopen",
+  ];
   if (!Number.isInteger(id) || !DECISIONS.includes(decision)) {
     res.status(400).json({
       error: "id and decision ('approved' | 'rejected') are required",
@@ -371,6 +457,11 @@ async function reviewSubmission(
       WHERE id = ${id} AND status = 'approved' AND item_id IS NULL
       RETURNING id`;
     respondReviewed(res, rows.length > 0);
+    return;
+  }
+
+  if (decision === "reopen") {
+    respondReviewed(res, await reopenSubmission(id));
     return;
   }
 

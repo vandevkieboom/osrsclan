@@ -596,6 +596,7 @@ export function BingoPage() {
             <AdminReview
               submissions={reviewQueue?.submissions ?? null}
               approvedWithoutItem={reviewQueue?.approvedWithoutItem ?? []}
+              recentlyApproved={reviewQueue?.recentlyApproved ?? []}
               sort={submissionSort}
               onReview={handleReview}
               onOpenLightbox={setLightboxUrl}
