@@ -249,20 +249,20 @@
 
 /* Same colours as the status labels in the list above the screenshots. */
 .bingo-detail-thumb--approved {
-  border: 2px solid #3fae5c;
+  border: 1px solid #3fae5c;
 }
 
 .bingo-detail-thumb--pending {
-  border: 2px solid #d9a63a;
+  border: 1px solid #d9a63a;
 }
 
 .bingo-detail-thumb--rejected {
-  border: 2px solid #c8372d;
+  border: 1px solid #c8372d;
   opacity: 0.45;
 }
 
 .bingo-detail-thumb--duplicate {
-  border: 2px solid #6d6261;
+  border: 1px solid #6d6261;
   opacity: 0.45;
 }
 
