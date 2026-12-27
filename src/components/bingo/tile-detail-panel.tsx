@@ -120,7 +120,7 @@ function ProofShots({
 }
 
 /** What counts for the team, and behind a second tab what doesn't, so nobody's
- * upload just vanishes. Without anything in the second there is no tab bar. */
+ * upload just vanishes. Both tabs are always there, so every tile looks alike. */
 function ProofSection({
   proofs,
   itemName,
@@ -142,26 +142,23 @@ function ProofSection({
 
   return (
     <>
-      {notCounted.length > 0 ? (
-        <div className="bingo-tabs bingo-detail-tabs">
-          <button
-            type="button"
-            className={`bingo-tab${showNotCounted ? "" : " active"}`}
-            onClick={() => setTab("counted")}
-          >
-            CONTRIBUTORS
-          </button>
-          <button
-            type="button"
-            className={`bingo-tab${showNotCounted ? " active" : ""}`}
-            onClick={() => setTab("not-counted")}
-          >
-            NOT COUNTED ({notCounted.length})
-          </button>
-        </div>
-      ) : (
-        <div className="bingo-detail-section-label">Contributors</div>
-      )}
+      <div className="bingo-tabs bingo-detail-tabs">
+        <button
+          type="button"
+          className={`bingo-tab${showNotCounted ? "" : " active"}`}
+          onClick={() => setTab("counted")}
+        >
+          CONTRIBUTORS
+        </button>
+        <button
+          type="button"
+          className={`bingo-tab${showNotCounted ? " active" : ""}`}
+          onClick={() => setTab("not-counted")}
+          disabled={notCounted.length === 0}
+        >
+          NOT COUNTED ({notCounted.length})
+        </button>
+      </div>
 
       {shown.length > 0 ? (
         <>
