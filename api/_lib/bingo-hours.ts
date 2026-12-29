@@ -22,6 +22,8 @@ export interface BossHours {
 }
 
 export interface BingoHours {
+  startsAt: string;
+  endsAt: string;
   players: { name: string; hours: number; bosses: BossHours[] }[];
 }
 
@@ -82,7 +84,7 @@ async function getWom<T>(opts: WomOptions, path: string): Promise<T> {
 const COMPETITIONS_TTL_MS = 5 * 60 * 1000;
 let competitions: { list: Competition[]; at: number } | null = null;
 
-async function currentCompetition(opts: WomOptions, now: number) {
+export async function currentCompetition(opts: WomOptions, now: number) {
   if (!competitions || now - competitions.at > COMPETITIONS_TTL_MS) {
     const list = await getWom<Competition[]>(
       opts,
@@ -229,5 +231,9 @@ export async function loadBingoHours(
     })
     .filter((p) => p.bosses.length > 0)
     .sort((a, b) => b.hours - a.hours);
-  return { players };
+  return {
+    startsAt: competition.startsAt,
+    endsAt: competition.endsAt,
+    players,
+  };
 }

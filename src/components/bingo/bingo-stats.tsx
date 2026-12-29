@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { BoardTeam } from "../../services/board";
-import { getWomMetricIcon } from "../../services/wom";
+import { itemIconUrl, type BoardTeam } from "../../services/board";
+import { getWomMetricIcon, type NewClog } from "../../services/wom";
+import { useBingoClogs } from "../../hooks/useBingoClogs";
 import { useBingoKills } from "../../hooks/useBingoKills";
 import { useDropWorth } from "../../hooks/useDropWorth";
 import { useItemNames } from "../../hooks/useItemNames";
@@ -44,6 +45,24 @@ function BossRow({ metric, children }: { metric: string; children: ReactNode }) 
   );
 }
 
+function ClogRow({ clog, itemName }: { clog: NewClog; itemName: string }) {
+  return (
+    <div className="bingo-stat-boss">
+      <img
+        src={itemIconUrl(clog.itemId)}
+        alt=""
+        className="bingo-activity-icon"
+      />
+      <div className="bingo-detail-contributor-info">
+        <div className="bingo-detail-contributor-item">{itemName}</div>
+        <div className="bingo-detail-contributor-ts">
+          {new Date(clog.at).toLocaleString()}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Usually a second. The first visitor in a while waits for WOM. */
 function LoadingStats() {
   const [isSlow, setIsSlow] = useState(false);
@@ -73,13 +92,18 @@ export function BingoStats({
   const [openTitle, setOpenTitle] = useState<string | null>(null);
   const { kills, killsAt, failed: killsFailed } = useBingoKills(teams);
   const { worthOf, failed: worthFailed } = useDropWorth();
-  const failed = killsFailed || worthFailed;
+  const { clogs, failed: clogsFailed } = useBingoClogs();
+  const failed = killsFailed || worthFailed || clogsFailed;
 
   if (teams.length === 0) return <div className="admin-empty">No teams yet.</div>;
   // All cards at once, instead of the quick ones first.
   const isLoadingKills =
     !killsFailed && (!kills || (kills.players.length > 0 && !killsAt));
-  if (isLoadingKills || (!worthOf && !worthFailed)) {
+  if (
+    isLoadingKills ||
+    (!worthOf && !worthFailed) ||
+    (!clogs && !clogsFailed)
+  ) {
     return <LoadingStats />;
   }
 
@@ -114,11 +138,39 @@ export function BingoStats({
   const notInLuck = tileLucks
     .filter(({ luck }) => luck.rates.length === 0)
     .map(({ tile }) => tile.name);
-  const luckNotes = [
+
+  const clogItems = new Set(
+    tiles.filter((t) => t.goalKind === "item").flatMap((t) => t.itemIds),
+  );
+  const clogsByPlayer = new Map<string, NewClog[]>();
+  for (const clog of clogs ?? []) {
+    if (!clogItems.has(clog.itemId)) continue;
+    const key = rsnKey(clog.name);
+    const known = clogsByPlayer.get(key) ?? [];
+    if (known.some((c) => c.itemId === clog.itemId)) continue;
+    clogsByPlayer.set(key, [...known, clog]);
+  }
+  const lastClog = (list: NewClog[]) =>
+    Math.max(...list.map((c) => Date.parse(c.at)));
+  const byClogs = teams
+    .flatMap((team) =>
+      team.members.flatMap((name) => {
+        const list = clogsByPlayer.get(rsnKey(name));
+        return list ? [{ name, team, list }] : [];
+      }),
+    )
+    // Who got there first goes first.
+    .sort(
+      (a, b) =>
+        b.list.length - a.list.length || lastClog(a.list) - lastClog(b.list),
+    );
+
+  const notes = [
     isIncomplete && "Not every boss is counted for luck yet.",
     tileLucks.some(({ luck }) => luck.isEstimate) &&
       "Luck in raids and at group bosses is an estimate.",
     notInLuck.length > 0 && `Not counted for luck: ${notInLuck.join(", ")}.`,
+    byClogs.length > 0 && "Clogs are only known for players on RuneProfile.",
   ].filter((note) => note !== false);
 
   const dropRows = (list: Drop[]) =>
@@ -199,10 +251,10 @@ export function BingoStats({
         )),
   });
 
-  // In rows of three: players, their luck, and teams.
+  // In rows of three: what players got, their luck, and the rest.
   const stats: Stat[] = [
     {
-      title: "Richest player",
+      title: "Total GP earned",
       entries: byWorth(byDrops).map((p) => ({
         ...player(p.name, p.team),
         ...worthOfDrops(p),
@@ -217,17 +269,21 @@ export function BingoStats({
       })),
     },
     {
-      // Empty: no competition for this bingo on WOM, or no bosses.
-      title: "Estimated hours bossed",
-      entries: hours.flatMap((p) => {
-        const team = teamByPlayer.get(rsnKey(p.name));
-        if (!team) return [];
-        return {
-          ...player(p.name, team),
-          score: `${p.hours.toFixed(1)} hours`,
-          renderMore: () => p.bosses.map(hourRow),
-        };
-      }),
+      title: "Most clogs",
+      entries: byClogs.map((p) => ({
+        ...player(p.name, p.team),
+        score: count(p.list.length, "new slot"),
+        renderMore: () =>
+          [...p.list]
+            .sort((a, b) => b.at.localeCompare(a.at))
+            .map((clog) => (
+              <ClogRow
+                key={clog.itemId}
+                clog={clog}
+                itemName={itemName(clog.itemId)}
+              />
+            )),
+      })),
     },
     {
       title: "Luckiest player",
@@ -253,7 +309,20 @@ export function BingoStats({
         })),
     },
     {
-      title: "Richest team",
+      // Empty: no competition for this bingo on WOM, or no bosses.
+      title: "Estimated hours bossed",
+      entries: hours.flatMap((p) => {
+        const team = teamByPlayer.get(rsnKey(p.name));
+        if (!team) return [];
+        return {
+          ...player(p.name, team),
+          score: `${p.hours.toFixed(1)} hours`,
+          renderMore: () => p.bosses.map(hourRow),
+        };
+      }),
+    },
+    {
+      title: "Total team GP earned",
       showLabel: "Show all teams",
       entries: byWorth(
         teams.map((team) => ({
@@ -283,8 +352,8 @@ export function BingoStats({
           />
         ))}
       </div>
-      {luck.players.length > 0 && luckNotes.length > 0 && (
-        <p className="bingo-stats-note">{luckNotes.join(" ")}</p>
+      {luck.players.length > 0 && notes.length > 0 && (
+        <p className="bingo-stats-note">{notes.join(" ")}</p>
       )}
       {failed ? (
         <div className="admin-empty">

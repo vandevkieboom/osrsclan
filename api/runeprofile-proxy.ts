@@ -25,6 +25,8 @@ import {
   type FullAccountResponse,
 } from "../src/services/runeprofile.js";
 import { checkClanRequirement } from "../src/services/clan-requirement.js";
+import { loadNewClogs } from "./_lib/bingo-clogs.js";
+import { currentCompetition } from "./_lib/bingo-hours.js";
 
 // refreshLeaderboard's fan-out below takes minutes against a roster this size
 // — RuneProfile's rate limit forces it to go slowly (see the concurrency notes
@@ -482,6 +484,51 @@ async function getClanRequirement(req: VercelRequest, res: VercelResponse) {
   });
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The clan's new collection log slots on one day (UTC) of the bingo. */
+async function getBingoClogs(req: VercelRequest, res: VercelResponse) {
+  const day = String(req.query.day);
+  const dayStart = /^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(day) : NaN;
+  const now = Date.now();
+  if (!(dayStart <= now)) {
+    res.status(400).json({ error: "Invalid day" });
+    return;
+  }
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const bingo = await currentCompetition(
+      {
+        baseUrl: "https://api.wiseoldman.net/v2",
+        groupId: WOM_GROUP_ID,
+        headers: WOM_HEADERS,
+      },
+      now,
+    );
+    const from = Math.max(dayStart, Date.parse(bingo?.startsAt ?? ""));
+    const to = Math.min(dayStart + DAY_MS - 1, Date.parse(bingo?.endsAt ?? ""));
+    if (!(from <= to)) {
+      res.status(404).json({ error: "No bingo on that day" });
+      return;
+    }
+    const clogs = await loadNewClogs(
+      { baseUrl: RP_BASE, headers: RP_HEADERS },
+      from,
+      to,
+    );
+    res.setHeader(
+      "Cache-Control",
+      now > dayStart + DAY_MS + 60_000
+        ? "public, max-age=2592000, s-maxage=2592000, immutable"
+        : "s-maxage=1800, stale-while-revalidate=86400",
+    );
+    res.status(200).json(clogs);
+  } catch (err) {
+    console.error("Failed to load bingo clogs:", err);
+    res.status(502).json({ error: "Failed to load new clogs." });
+  }
+}
+
 export default withErrorHandling(async function handler(req, res) {
   if (req.method !== "GET") {
     res.status(405).json({ error: "Method not allowed" });
@@ -495,6 +542,11 @@ export default withErrorHandling(async function handler(req, res) {
 
   if (req.query.resource === "lookup-rank") {
     await lookupRank(req, res);
+    return;
+  }
+
+  if (req.query.resource === "bingo-clogs") {
+    await getBingoClogs(req, res);
     return;
   }
 

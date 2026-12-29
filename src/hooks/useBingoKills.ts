@@ -106,7 +106,7 @@ export function useBingoKills(teams: BoardTeam[]) {
     if (!hasTeams) return;
     let cancelled = false;
     Promise.all([fetchBingoHours(), loadDropData()])
-      .then(([players, dropData]) => {
+      .then(([{ players }, dropData]) => {
         if (!cancelled) setKills({ players, dropData });
       })
       .catch(() => {

@@ -719,19 +719,49 @@ export interface PlayerHours {
   bosses: BossHours[];
 }
 
+export interface BingoHours {
+  /** Missing when WOM has no competition for the bingo. */
+  startsAt?: string;
+  endsAt?: string;
+  players: PlayerHours[];
+}
+
 /** Hours of bossing since the bingo started, most first (see
  * api/_lib/bingo-hours.ts). Empty when WOM has no competition for it. */
-export async function fetchBingoHours(): Promise<PlayerHours[]> {
+export async function fetchBingoHours(): Promise<BingoHours> {
   const key = "bingo-hours";
-  const cached = getCached<PlayerHours[]>(key);
+  const cached = getCached<BingoHours>(key);
   if (cached) return cached;
 
   const res = await fetch("/api/wom-proxy?type=bingo-hours");
   if (!res.ok) throw new Error(`Failed to load hours (${res.status}).`);
 
-  const { players } = (await res.json()) as { players: PlayerHours[] };
-  setCached(key, players);
-  return players;
+  const hours = (await res.json()) as BingoHours;
+  setCached(key, hours);
+  return hours;
+}
+
+/** A new slot in somebody's collection log. */
+export interface NewClog {
+  name: string;
+  itemId: number;
+  at: string;
+}
+
+/** Those of the whole clan on one day (UTC) of the bingo. */
+export async function fetchNewClogs(day: string): Promise<NewClog[]> {
+  const key = `bingo-clogs:${day}`;
+  const cached = getCached<NewClog[]>(key);
+  if (cached) return cached;
+
+  const res = await fetch(
+    `/api/runeprofile-proxy?resource=bingo-clogs&day=${day}`,
+  );
+  if (!res.ok) throw new Error(`Failed to load clogs (${res.status}).`);
+
+  const clogs = (await res.json()) as NewClog[];
+  setCached(key, clogs);
+  return clogs;
 }
 
 /** Item id -> Grand Exchange price. */
