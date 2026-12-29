@@ -13,6 +13,7 @@ import {
 import type { ItemRequirement } from "../../services/board";
 import { PLACEHOLDER_BOARD_CONFIG, PLACEHOLDER_TILES } from "./placeholders";
 import { ranks } from "../../data/ranks-data";
+import { ItemsField } from "./items-field";
 import { OnlyFromField } from "./only-from-field";
 
 // Real item name+icon pairs borrowed from the ranking page's own item list,
@@ -44,8 +45,7 @@ function pickRandomTileSource(usedNames: Set<string>) {
   return source[Math.floor(Math.random() * source.length)];
 }
 
-// Item ids are edited as a free-text comma-separated list ("1234, 5678"),
-// which keeps the form as light as the category/description fields next to it.
+// The advanced rows edit item ids as a comma-separated list ("1234, 5678").
 // Anything that isn't a positive integer is dropped rather than rejected, so a
 // trailing comma or stray space while typing doesn't block saving.
 function parseItemIdsInput(text: string): number[] {
@@ -58,8 +58,6 @@ function parseItemIdsInput(text: string): number[] {
     ),
   );
 }
-
-const ITEM_IDS_PLACEHOLDER = "Item IDs for auto-detect (e.g. 20997, 21015)";
 
 // Every field this form edits, threaded as one object rather than a long
 // positional parameter list (which is how this used to be structured, back
@@ -105,8 +103,8 @@ function itemRequirementRowsFromValue(value: ItemRequirement[] | null): ItemRequ
 }
 
 /** Every item on the tile, from the plain field and the advanced rows. */
-function allItemIds(itemIdsText: string, rows: ItemRequirementRow[]): number[] {
-  return parseItemIdsInput([itemIdsText, ...rows.map((r) => r.itemIds)].join(","));
+function allItemIds(itemIds: number[], rows: ItemRequirementRow[]): number[] {
+  return parseItemIdsInput([...itemIds, ...rows.map((r) => r.itemIds)].join(","));
 }
 
 // A row missing a valid item id is dropped rather than rejected (matches
@@ -193,8 +191,8 @@ function ItemRequirementRowsEditor({
         of these items, duplicates count", put all their ids in one row
         separated by commas, with Amount 3. Anything
         listed here is watched for automatically, so it does not have to be
-        repeated in Item IDs above; that field still decides the tile's
-        picture (the first id wins) and is what a tile with no advanced rules
+        repeated in Items above; that field still decides the tile's
+        picture (the first item, click another to put it first) and is what a tile with no advanced rules
         uses on its own.
       </p>
       {rows.length > 0 && (
@@ -375,7 +373,7 @@ function TileAddRow({
   const [requiredCount, setRequiredCount] = useState(1);
   const [category, setCategory] = useState("");
   const [description, setDescription] = useState("");
-  const [itemIdsText, setItemIdsText] = useState("");
+  const [itemIds, setItemIds] = useState<number[]>([]);
   const [requireUniqueItems, setRequireUniqueItems] = useState(false);
   const [onlyFrom, setOnlyFrom] = useState<string[]>([]);
   const [itemRequirementRows, setItemRequirementRows] = useState<ItemRequirementRow[]>([]);
@@ -422,18 +420,12 @@ function TileAddRow({
       />
       <GoalFields goal={goal} onChange={setGoal} />
       {goal.goalKind === "item" && (
-        <input
-          type="text"
-          className="admin-input admin-tile-description-input"
-          placeholder={ITEM_IDS_PLACEHOLDER}
-          value={itemIdsText}
-          onChange={(e) => setItemIdsText(e.target.value)}
-        />
+        <ItemsField value={itemIds} onChange={setItemIds} />
       )}
       {goal.goalKind === "item" && (
         <OnlyFromField
           value={onlyFrom}
-          itemIds={allItemIds(itemIdsText, itemRequirementRows)}
+          itemIds={allItemIds(itemIds, itemRequirementRows)}
           onChange={setOnlyFrom}
         />
       )}
@@ -479,7 +471,7 @@ function TileAddRow({
               requiredCount,
               category: category.trim(),
               description: description.trim(),
-              itemIds: parseItemIdsInput(itemIdsText),
+              itemIds,
               requireUniqueItems,
               goal,
               itemRequirements: parseItemRequirementRows(itemRequirementRows),
@@ -549,7 +541,6 @@ function TileRow({
   onDelete: () => void;
 }) {
   const [values, setValues] = useState(valuesFromTile(tile));
-  const [itemIdsText, setItemIdsText] = useState(tile.itemIds.join(", "));
   const [itemRequirementRows, setItemRequirementRows] = useState<ItemRequirementRow[]>(
     itemRequirementRowsFromValue(tile.itemRequirements),
   );
@@ -562,7 +553,6 @@ function TileRow({
   if (!valuesEqual(valuesFromTile(tile), valuesFromTile(prevTile))) {
     setPrevTile(tile);
     setValues(valuesFromTile(tile));
-    setItemIdsText(tile.itemIds.join(", "));
     setItemRequirementRows(itemRequirementRowsFromValue(tile.itemRequirements));
   }
 
@@ -571,7 +561,6 @@ function TileRow({
       onSave(next);
     } else {
       setValues(valuesFromTile(tile));
-      setItemIdsText(tile.itemIds.join(", "));
       setItemRequirementRows(itemRequirementRowsFromValue(tile.itemRequirements));
     }
   }
@@ -585,7 +574,7 @@ function TileRow({
   // first argument — that must never be mistaken for a row-list override.
   //
   // The central guard, not just the row editor's own: EVERY field in this
-  // form (Name, Description, Item IDs text, the requirement rows themselves)
+  // form (Name, Description, Items, the requirement rows themselves)
   // blurs through this one function. If any requirement row is still
   // missing a valid item id when *any* of them fires, skip the save
   // entirely rather than let parseItemRequirementRows silently drop that
@@ -594,7 +583,7 @@ function TileRow({
   // next blur once every row has an id commits everything normally.
   function commitWithItemRequirements(
     itemRequirementRowsOverride?: ItemRequirementRow[],
-    onlyFrom: string[] = values.onlyFrom,
+    changes: Partial<TileFormValues> = {},
   ) {
     const rows = itemRequirementRowsOverride ?? itemRequirementRows;
     if (hasIncompleteRow(rows)) {
@@ -602,13 +591,13 @@ function TileRow({
     }
     commit({
       ...values,
-      onlyFrom,
       name: values.name.trim() || tile.name,
       requiredCount: Math.max(1, Math.floor(values.requiredCount) || 1),
       category: values.category.trim(),
       description: values.description.trim(),
-      itemIds: parseItemIdsInput(itemIdsText),
       itemRequirements: parseItemRequirementRows(rows),
+      // For a change made just now, that `values` doesn't have yet.
+      ...changes,
     });
   }
 
@@ -694,26 +683,20 @@ function TileRow({
             onCommit={commitCurrent}
           />
           {values.goal.goalKind === "item" && (
-            <input
-              type="text"
-              className="admin-input admin-tile-description-input"
-              placeholder={ITEM_IDS_PLACEHOLDER}
-              value={itemIdsText}
-              onChange={(e) => setItemIdsText(e.target.value)}
-              onBlur={commitCurrent}
+            <ItemsField
+              value={values.itemIds}
+              onChange={(itemIds) => setValues({ ...values, itemIds })}
+              onLeave={(itemIds) =>
+                commitWithItemRequirements(undefined, { itemIds })
+              }
             />
           )}
           {values.goal.goalKind === "item" && (
             <OnlyFromField
               value={values.onlyFrom}
-              itemIds={allItemIds(itemIdsText, itemRequirementRows)}
-              onChange={(onlyFrom) => {
-                // Shown right away, so a second pick builds on the first.
-                setValues({ ...values, onlyFrom });
-                // With everything else typed in this tile, or a later save
-                // would put back what the fields held before.
-                commitWithItemRequirements(undefined, onlyFrom);
-              }}
+              itemIds={allItemIds(values.itemIds, itemRequirementRows)}
+              onChange={(onlyFrom) => setValues({ ...values, onlyFrom })}
+              onLeave={commitCurrent}
             />
           )}
           {values.goal.goalKind === "item" && (
@@ -721,10 +704,12 @@ function TileRow({
               <input
                 type="checkbox"
                 checked={values.requireUniqueItems}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const requireUniqueItems = e.target.checked;
+                  setValues({ ...values, requireUniqueItems });
                   // Not text input + onBlur here, so commit explicitly on change.
-                  commit({ ...values, requireUniqueItems: e.target.checked })
-                }
+                  commitWithItemRequirements(undefined, { requireUniqueItems });
+                }}
               />
               Require unique items (e.g. "4 different DK rings", not the same
               one 4x)

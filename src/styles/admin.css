@@ -385,11 +385,12 @@
 
 /* "Only from": the picked names and the search share one box, made to look like
    the item ID field above it. */
-.admin-only-from {
+.admin-chip-field {
   position: relative;
+  outline: none;
 }
 
-.admin-only-from-box {
+.admin-chip-field-box {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -401,37 +402,56 @@
   cursor: text;
 }
 
-.admin-only-from-box:focus-within {
+.admin-chip-field:focus-within .admin-chip-field-box {
   border-color: #e8574a;
 }
 
-.admin-only-from-label {
+.admin-chip-field-label {
   color: #8f7a78;
   margin-right: 4px;
 }
 
-.admin-only-from-chip {
+.admin-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 2px 2px 8px;
   border: 1px solid #3a2224;
   border-radius: 4px;
   color: #c9b8b6;
 }
 
-.admin-only-from-chip button {
+.admin-chip button {
   background: none;
   border: none;
-  padding: 3px 6px;
-  color: #e8574a;
-  font-size: 10px;
+  font: inherit;
   cursor: pointer;
 }
 
-.admin-only-from-box input {
+.admin-chip-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0 2px 8px;
+  color: inherit;
+}
+
+button.admin-chip-name:hover {
+  color: var(--text-primary);
+}
+
+.admin-chip--bad {
+  border-color: #e8574a;
+  color: #e8574a;
+}
+
+.admin-chip .admin-chip-remove {
+  padding: 5px 8px;
+  color: #e8574a;
+  font-size: 10px;
+}
+
+.admin-chip-field-box input {
   flex: 1;
-  min-width: 120px;
+  min-width: 60px;
   padding: 4px 0;
   background: none;
   border: none;
@@ -440,23 +460,24 @@
   font: inherit;
 }
 
-.admin-only-from-box input::placeholder {
+.admin-chip-field-box input::placeholder {
   color: #7a655f;
 }
 
 /* The card cuts off what sticks out, which would be most of the list. */
-.admin-tile-card--collapsible:has(.admin-only-from-panel) {
+.admin-tile-card--collapsible:has(.admin-chip-field-panel) {
   overflow: visible;
 }
 
 /* Monsters are drawn taller and finer than the hiscores icons. */
-.admin-only-from .ms-item-icon {
+.admin-chip-field .ms-item-icon {
   width: 20px;
   height: 20px;
+  object-fit: contain;
   image-rendering: auto;
 }
 
-.admin-only-from-panel {
+.admin-chip-field-panel {
   width: 100%;
   max-width: 320px;
 }

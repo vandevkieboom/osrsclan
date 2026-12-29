@@ -4,9 +4,7 @@ import { useEffect, useState } from "react";
 // map of every item in the game. The site itself only stores ids.
 const ITEM_NAMES_URL = "https://static.runelite.net/cache/item/names.json";
 
-type ItemNames = Record<string, string>;
-
-const NO_NAMES: ItemNames = {};
+export type ItemNames = Record<string, string>;
 let request: Promise<ItemNames> | null = null;
 
 function loadItemNames(): Promise<ItemNames> {
@@ -22,13 +20,9 @@ function loadItemNames(): Promise<ItemNames> {
   return request;
 }
 
-/**
- * Item id → name. Only downloaded (once per visit) when `enabled`, since most
- * tiles never need it. Falls back to "Item #4708" until it's there, or if it
- * can't be reached: picking an item has to keep working either way.
- */
-export function useItemNames(enabled: boolean): (itemId: number) => string {
-  const [names, setNames] = useState<ItemNames>(NO_NAMES);
+/** Every item's name by its id; null until it's there, or can't be reached. */
+export function useItemNameList(enabled = true): ItemNames | null {
+  const [names, setNames] = useState<ItemNames | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
@@ -41,5 +35,15 @@ export function useItemNames(enabled: boolean): (itemId: number) => string {
       cancelled = true;
     };
   }, [enabled]);
-  return (itemId) => names[itemId] ?? `Item #${itemId}`;
+  return names;
+}
+
+/**
+ * Item id → name. Only downloaded (once per visit) when `enabled`, since most
+ * tiles never need it. Falls back to "Item #4708" until it's there, or if it
+ * can't be reached: picking an item has to keep working either way.
+ */
+export function useItemNames(enabled: boolean): (itemId: number) => string {
+  const names = useItemNameList(enabled);
+  return (itemId) => names?.[itemId] ?? `Item #${itemId}`;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { DropData } from "../../data/drop-sources";
 import {
   hiscoresNames,
@@ -7,10 +7,9 @@ import {
   sourceIconUrl,
   sourcesForItems,
 } from "../bingo/tile-bosses";
+import { ChipField } from "./chip-field";
 
 const MAX_RESULTS = 40;
-/** Past this, it no longer helps to know what drops the items. */
-const MAX_SUGGESTIONS = 10;
 
 interface Group {
   label: string;
@@ -52,7 +51,7 @@ function resultGroups(
   }
   const suggested = sourcesForItems(itemIds, data)
     .filter((n) => !picked.includes(n))
-    .slice(0, MAX_SUGGESTIONS);
+    .slice(0, MAX_RESULTS);
   return [
     { label: "Drops these items", names: suggested },
     { label: "Bosses", names: bosses.filter((n) => !suggested.includes(n)) },
@@ -71,137 +70,54 @@ export function OnlyFromField({
   value,
   itemIds,
   onChange,
+  onLeave,
 }: {
   value: string[];
   itemIds: number[];
   onChange: (value: string[]) => void;
+  onLeave?: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const [isOpen, setIsOpen] = useState(false);
-  const [active, setActive] = useState(0);
   const [data, setData] = useState<DropData | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     loadDropData().then(setData, () => {});
   }, []);
 
   const typed = query.trim();
-  const groups =
-    isOpen && data
-      ? resultGroups(typed, value, itemIds, data).filter((g) => g.names.length > 0)
-      : [];
-  const names = groups.flatMap((g) => g.names);
+  const groups = data ? resultGroups(typed, value, itemIds, data) : [];
   // Something too new for the list can still be typed in full.
-  if (isOpen && typed && data && names.length === 0 && !value.includes(typed)) {
+  if (
+    typed &&
+    data &&
+    groups.every((g) => g.names.length === 0) &&
+    !value.includes(typed)
+  ) {
     groups.push({ label: "Not in the list", names: [typed] });
-    names.push(typed);
   }
-
-  useEffect(() => {
-    listRef.current
-      ?.querySelector('[aria-selected="true"]')
-      ?.scrollIntoView({ block: "nearest" });
-  }, [active]);
-
-  function pick(name: string) {
-    onChange([...value, name]);
-    setQuery("");
-    setActive(0);
-    inputRef.current?.focus();
-  }
+  const option = (name: string) => ({
+    key: name,
+    label: name,
+    icon: <SourceIcon name={name} data={data} />,
+  });
 
   return (
-    <div
-      className="admin-only-from"
-      onBlur={(e) => {
-        if (e.currentTarget.contains(e.relatedTarget)) return;
-        setIsOpen(false);
+    <ChipField
+      label="Only from"
+      placeholder="Any boss or monster"
+      chips={value.map(option)}
+      groups={groups.map((g) => ({
+        label: g.label,
+        options: g.names.map(option),
+      }))}
+      query={query}
+      onQueryChange={setQuery}
+      onPick={(name) => onChange([...value, name])}
+      onRemove={(name) => onChange(value.filter((n) => n !== name))}
+      onLeave={() => {
         setQuery("");
+        onLeave?.();
       }}
-    >
-      <div
-        className="admin-input admin-only-from-box"
-        onClick={() => inputRef.current?.focus()}
-      >
-        <span className="admin-only-from-label">Only from</span>
-        {value.map((name) => (
-          <span key={name} className="admin-only-from-chip">
-            <SourceIcon name={name} data={data} />
-            {name}
-            <button
-              type="button"
-              aria-label={`Remove ${name}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onChange(value.filter((n) => n !== name));
-              }}
-            >
-              ✕
-            </button>
-          </span>
-        ))}
-        <input
-          ref={inputRef}
-          type="text"
-          role="combobox"
-          aria-expanded={isOpen}
-          aria-label="Only from"
-          placeholder={value.length === 0 ? "Any boss or monster" : ""}
-          value={query}
-          onFocus={() => setIsOpen(true)}
-          onClick={() => setIsOpen(true)}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActive(0);
-            setIsOpen(true);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              const step = e.key === "ArrowDown" ? 1 : -1;
-              setActive(Math.min(Math.max(active + step, 0), names.length - 1));
-            } else if (e.key === "Enter" && isOpen && names[active]) {
-              e.preventDefault();
-              pick(names[active]);
-            } else if (e.key === "Escape") {
-              setIsOpen(false);
-            } else if (e.key === "Backspace" && !query && value.length > 0) {
-              onChange(value.slice(0, -1));
-            }
-          }}
-        />
-      </div>
-      {names.length > 0 && (
-        <div className="ms-panel admin-only-from-panel">
-          <div className="ms-list" role="listbox" ref={listRef}>
-            {groups.map((group, i) => (
-              <div key={group.label}>
-                <div className={`ms-group-label${i === 0 ? " ms-group-label--first" : ""}`}>
-                  {group.label}
-                </div>
-                {group.names.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={names[active] === name}
-                    className={`ms-item${names[active] === name ? " selected" : ""}`}
-                    // Keeps the cursor in the box, so the list stays open.
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => pick(name)}
-                  >
-                    <SourceIcon name={name} data={data} />
-                    <span>{name}</span>
-                  </button>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
+    />
   );
 }
