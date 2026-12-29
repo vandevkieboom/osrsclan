@@ -23,9 +23,6 @@ export interface Luck {
 export interface PlayerLuck extends Luck {
   name: string;
   team: BoardTeam;
-  /** The boss with the most unlikely drops: all bosses together would hide
-   * four drops in 30 kills behind average luck somewhere else. */
-  best: (BossLuck & { drops: number; score: number }) | null;
   /** The boss with the most kills' worth of drops, and none to show for it. */
   dry: BossLuck | null;
 }
@@ -173,34 +170,6 @@ function mergeBosses(bosses: BossLuck[]): BossLuck[] {
   return [...merged.values()].sort((a, b) => b.expected - a.expected);
 }
 
-/** One drop on the first kill says little, however rare. */
-const MIN_DROPS_AT_BEST = 2;
-
-function bestBoss(
-  bosses: BossLuck[],
-  drops: Drop[],
-  canDrop: (metric: string, drop: Drop) => boolean,
-): PlayerLuck["best"] {
-  return bosses
-    .flatMap((boss) => {
-      const its = drops.filter((d) => canDrop(boss.metric, d));
-      if (its.length < MIN_DROPS_AT_BEST) return [];
-      // A raid and its harder mode drop the same: nobody knows which it was.
-      const from = bosses.filter((b) => its.some((d) => canDrop(b.metric, d)));
-      const expected = from.reduce((sum, b) => sum + b.expected, 0);
-      return {
-        metric:
-          from.find((b) => from.every((o) => o.metric.startsWith(b.metric)))
-            ?.metric ?? boss.metric,
-        kills: from.reduce((sum, b) => sum + b.kills, 0),
-        expected,
-        drops: its.length,
-        score: luckScore(its.length, expected),
-      };
-    })
-    .sort((a, b) => b.score - a.score)[0] ?? null;
-}
-
 export function bingoLuck(
   teams: BoardTeam[],
   players: PlayerHours[],
@@ -263,19 +232,17 @@ export function bingoLuck(
       // Only from bosses with kills: a drop is in right away, its kills once
       // WOM has updated the player. Until then it would come from nothing.
       const drops = dropsOf(counted);
-      const canDrop = (metric: string, d: Drop) =>
-        items.some(
-          (r) => r.metric === metric && r.itemId === itemOf(d.proof, d.tile),
-        );
-      const dry = bosses.find((b) => !drops.some((d) => canDrop(b.metric, d)));
+      const dry = bosses.find(
+        (b) =>
+          !drops.some((d) =>
+            items.some(
+              (r) =>
+                r.metric === b.metric && r.itemId === itemOf(d.proof, d.tile),
+            ),
+          ),
+      );
       return [
-        {
-          ...toLuck(bosses, drops),
-          name: known.name,
-          team,
-          best: bestBoss(bosses, drops, canDrop),
-          dry: dry ?? null,
-        },
+        { ...toLuck(bosses, drops), name: known.name, team, dry: dry ?? null },
       ];
     });
   });

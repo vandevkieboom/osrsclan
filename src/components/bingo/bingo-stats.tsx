@@ -231,16 +231,7 @@ export function BingoStats({
     },
     {
       title: "Luckiest player",
-      entries: luck.players
-        .flatMap((p) =>
-          p.best && p.best.score > 0.5 ? [{ ...p, best: p.best }] : [],
-        )
-        .sort((a, b) => b.best.score - a.best.score)
-        .map((p) => ({
-          ...playerLuck(p),
-          score: count(p.best.drops, "drop"),
-          detail: `${bossName(p.best.metric)}, ${killCount(p.best)}`,
-        })),
+      entries: luck.players.filter((p) => p.score > 0.5).map(playerLuck),
     },
     {
       title: "Unluckiest player",
