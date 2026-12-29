@@ -584,15 +584,18 @@ select.bingo-admin-item-select {
 }
 
 /* The same arrow as the dropdowns. */
-.bingo-admin-recent > summary::after {
+.bingo-admin-recent > summary::after,
+.bingo-activity [aria-expanded]::after {
   content: "";
+  flex-shrink: 0;
   width: 10px;
   height: 7px;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath fill='%23c9b8b6' d='M1 1l5 5 5-5'/%3E%3C/svg%3E")
     no-repeat center / contain;
 }
 
-.bingo-admin-recent[open] > summary::after {
+.bingo-admin-recent[open] > summary::after,
+.bingo-activity [aria-expanded="true"]::after {
   transform: rotate(180deg);
 }
 
@@ -702,6 +705,48 @@ select.bingo-admin-item-select {
 
   .bingo-teams-grid {
     grid-template-columns: 1fr;
+  }
+
+  /* The whole board has to fit the screen, up to the largest size (10x10).
+     min-width lets the tiles get narrower than their icon and padding. */
+  .bingo-tiles-grid {
+    gap: 6px;
+  }
+
+  .bingo-tile {
+    min-width: 0;
+    padding: 2px;
+  }
+
+  .bingo-tile-icon {
+    width: clamp(18px, 56cqw, 96px);
+    height: clamp(18px, 56cqw, 96px);
+  }
+
+  /* Invisible tooltips of the item icons still count for the width. */
+  .page:has(.bingo-tiles-grid) {
+    overflow-x: clip;
+  }
+
+  /* Boards of 7x7 and up: no room for the avatars next to the count. */
+  @container (max-width: 46px) {
+    .bingo-tile-avatars {
+      display: none;
+    }
+
+    .bingo-tile-status {
+      top: 2px;
+      right: 2px;
+      width: 13px;
+      height: 13px;
+      font-size: 8px;
+    }
+
+    .bingo-tile-fraction {
+      right: 1px;
+      bottom: 1px;
+      padding: 0 3px;
+    }
   }
 }
 

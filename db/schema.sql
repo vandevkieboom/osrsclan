@@ -174,6 +174,10 @@ ALTER TABLE tiles ALTER COLUMN icon_url SET DEFAULT '';
 -- fully additive and opt-in per tile. See checkItemRequirements in
 -- api/_lib/board.ts for the completion logic this backs.
 ALTER TABLE tiles ADD COLUMN IF NOT EXISTS item_requirements JSONB;
+-- The bosses, monsters or chests a drop has to come from ("Zulrah"), by the
+-- name RuneLite gives them. Empty, the default, means it may come from anywhere. Also
+-- decides which bosses count as hours for the tile (see tile-bosses.ts).
+ALTER TABLE tiles ADD COLUMN IF NOT EXISTS only_from TEXT[] NOT NULL DEFAULT '{}';
 
 -- Per-member progress toward a tile's team-combined xp/kc goal (see goal_kind
 -- above). baseline_value is that member's hiscores reading at the moment

@@ -16,7 +16,9 @@ import {
   type ReviewDecision,
   type ReviewQueue,
 } from "../services/admin";
+import { BingoActivity } from "../components/bingo/bingo-activity";
 import { TeamCard } from "../components/bingo/team-card";
+import { possessive } from "../components/bingo/bingo-helpers";
 import { TileFace } from "../components/bingo/tile-face";
 import { TileDetailPanel } from "../components/bingo/tile-detail-panel";
 import { Lightbox } from "../components/bingo/lightbox";
@@ -426,16 +428,19 @@ export function BingoPage() {
         {error && <div className="admin-error">{error}</div>}
 
         {view === "leaderboard" && (
-          <div className="bingo-teams-grid">
-            {board.teams.map((team) => (
-              <TeamCard key={team.id} team={team} />
-            ))}
-            {board.teams.length === 0 && (
-              <div className="admin-empty">
-                {board.hidden ? "No bingo running right now." : "No teams yet."}
-              </div>
-            )}
-          </div>
+          <>
+            <div className="bingo-teams-grid">
+              {board.teams.map((team) => (
+                <TeamCard key={team.id} team={team} />
+              ))}
+              {board.teams.length === 0 && (
+                <div className="admin-empty">
+                  {board.hidden ? "No bingo running right now." : "No teams yet."}
+                </div>
+              )}
+            </div>
+            <BingoActivity teams={board.teams} onOpenLightbox={setLightboxUrl} />
+          </>
         )}
 
         {view === "board" && !boardTeam && (
@@ -451,7 +456,7 @@ export function BingoPage() {
             <div className="bingo-board-head">
               <div>
                 <div className="bingo-board-title">
-                  {boardTeam.name}'s Board
+                  {possessive(boardTeam.name)} Board
                 </div>
               </div>
               <div className="bingo-board-head-stat">

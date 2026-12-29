@@ -13,6 +13,7 @@ import {
 import type { ItemRequirement } from "../../services/board";
 import { PLACEHOLDER_BOARD_CONFIG, PLACEHOLDER_TILES } from "./placeholders";
 import { ranks } from "../../data/ranks-data";
+import { OnlyFromField } from "./only-from-field";
 
 // Real item name+icon pairs borrowed from the ranking page's own item list,
 // so a freshly created tile already shows something concrete on the board
@@ -73,6 +74,7 @@ interface TileFormValues {
   requireUniqueItems: boolean;
   goal: TileGoal;
   itemRequirements: ItemRequirement[] | null;
+  onlyFrom: string[];
 }
 
 // --- Advanced item requirements (AND/OR item conditions — see db/schema.sql) ---
@@ -100,6 +102,11 @@ function itemRequirementRowsFromValue(value: ItemRequirement[] | null): ItemRequ
     requiredAmount: String(r.requiredAmount),
     group: r.group ?? "",
   }));
+}
+
+/** Every item on the tile, from the plain field and the advanced rows. */
+function allItemIds(itemIdsText: string, rows: ItemRequirementRow[]): number[] {
+  return parseItemIdsInput([itemIdsText, ...rows.map((r) => r.itemIds)].join(","));
 }
 
 // A row missing a valid item id is dropped rather than rejected (matches
@@ -370,6 +377,7 @@ function TileAddRow({
   const [description, setDescription] = useState("");
   const [itemIdsText, setItemIdsText] = useState("");
   const [requireUniqueItems, setRequireUniqueItems] = useState(false);
+  const [onlyFrom, setOnlyFrom] = useState<string[]>([]);
   const [itemRequirementRows, setItemRequirementRows] = useState<ItemRequirementRow[]>([]);
   const [goal, setGoal] = useState<TileGoal>({
     goalKind: "item",
@@ -423,6 +431,13 @@ function TileAddRow({
         />
       )}
       {goal.goalKind === "item" && (
+        <OnlyFromField
+          value={onlyFrom}
+          itemIds={allItemIds(itemIdsText, itemRequirementRows)}
+          onChange={setOnlyFrom}
+        />
+      )}
+      {goal.goalKind === "item" && (
         <label className="admin-tile-unique-toggle">
           <input
             type="checkbox"
@@ -468,6 +483,7 @@ function TileAddRow({
               requireUniqueItems,
               goal,
               itemRequirements: parseItemRequirementRows(itemRequirementRows),
+              onlyFrom,
             })
           }
         >
@@ -495,6 +511,7 @@ function valuesFromTile(tile: AdminTile): TileFormValues {
       goalTarget: tile.goalTarget,
     },
     itemRequirements: tile.itemRequirements,
+    onlyFrom: tile.onlyFrom,
   };
 }
 
@@ -517,7 +534,8 @@ function valuesEqual(a: TileFormValues, b: TileFormValues): boolean {
     a.goal.goalKind === b.goal.goalKind &&
     a.goal.goalKey === b.goal.goalKey &&
     a.goal.goalTarget === b.goal.goalTarget &&
-    itemRequirementsEqual(a.itemRequirements, b.itemRequirements)
+    itemRequirementsEqual(a.itemRequirements, b.itemRequirements) &&
+    a.onlyFrom.join("|") === b.onlyFrom.join("|")
   );
 }
 
@@ -574,13 +592,17 @@ function TileRow({
   // row - the reload that would follow a save wipes it from local state
   // before its first keystroke ever lands. Deferred, not lost: the very
   // next blur once every row has an id commits everything normally.
-  function commitWithItemRequirements(itemRequirementRowsOverride?: ItemRequirementRow[]) {
+  function commitWithItemRequirements(
+    itemRequirementRowsOverride?: ItemRequirementRow[],
+    onlyFrom: string[] = values.onlyFrom,
+  ) {
     const rows = itemRequirementRowsOverride ?? itemRequirementRows;
     if (hasIncompleteRow(rows)) {
       return;
     }
     commit({
       ...values,
+      onlyFrom,
       name: values.name.trim() || tile.name,
       requiredCount: Math.max(1, Math.floor(values.requiredCount) || 1),
       category: values.category.trim(),
@@ -679,6 +701,19 @@ function TileRow({
               value={itemIdsText}
               onChange={(e) => setItemIdsText(e.target.value)}
               onBlur={commitCurrent}
+            />
+          )}
+          {values.goal.goalKind === "item" && (
+            <OnlyFromField
+              value={values.onlyFrom}
+              itemIds={allItemIds(itemIdsText, itemRequirementRows)}
+              onChange={(onlyFrom) => {
+                // Shown right away, so a second pick builds on the first.
+                setValues({ ...values, onlyFrom });
+                // With everything else typed in this tile, or a later save
+                // would put back what the fields held before.
+                commitWithItemRequirements(undefined, onlyFrom);
+              }}
             />
           )}
           {values.goal.goalKind === "item" && (

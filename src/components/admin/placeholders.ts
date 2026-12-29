@@ -83,6 +83,7 @@ export const PLACEHOLDER_TILES: AdminTile[] = [
     goalKey: "",
     goalTarget: null,
     itemRequirements: null,
+    onlyFrom: [],
   },
   {
     id: 2,
@@ -99,6 +100,7 @@ export const PLACEHOLDER_TILES: AdminTile[] = [
     goalKey: "",
     goalTarget: null,
     itemRequirements: null,
+    onlyFrom: [],
   },
   {
     id: 3,
@@ -114,5 +116,6 @@ export const PLACEHOLDER_TILES: AdminTile[] = [
     goalKey: "Fishing",
     goalTarget: 2_000_000,
     itemRequirements: null,
+    onlyFrom: [],
   },
 ];

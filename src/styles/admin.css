@@ -383,6 +383,84 @@
   cursor: pointer;
 }
 
+/* "Only from": the picked names and the search share one box, made to look like
+   the item ID field above it. */
+.admin-only-from {
+  position: relative;
+}
+
+.admin-only-from-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-color: #2a1315;
+  font-size: 12px;
+  cursor: text;
+}
+
+.admin-only-from-box:focus-within {
+  border-color: #e8574a;
+}
+
+.admin-only-from-label {
+  color: #8f7a78;
+  margin-right: 4px;
+}
+
+.admin-only-from-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px 2px 8px;
+  border: 1px solid #3a2224;
+  border-radius: 4px;
+  color: #c9b8b6;
+}
+
+.admin-only-from-chip button {
+  background: none;
+  border: none;
+  padding: 3px 6px;
+  color: #e8574a;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.admin-only-from-box input {
+  flex: 1;
+  min-width: 120px;
+  padding: 4px 0;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.admin-only-from-box input::placeholder {
+  color: #7a655f;
+}
+
+/* The card cuts off what sticks out, which would be most of the list. */
+.admin-tile-card--collapsible:has(.admin-only-from-panel) {
+  overflow: visible;
+}
+
+/* Monsters are drawn taller and finer than the hiscores icons. */
+.admin-only-from .ms-item-icon {
+  width: 20px;
+  height: 20px;
+  image-rendering: auto;
+}
+
+.admin-only-from-panel {
+  width: 100%;
+  max-width: 320px;
+}
+
 /* Advanced item requirements (AND/OR item conditions) — a repeatable row
    list, one row per tracked item, editable inline. */
 .admin-tile-item-reqs {

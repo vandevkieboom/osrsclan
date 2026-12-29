@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { put } from "@vercel/blob";
+import dropData from "../src/data/drop-sources.js";
 import { sql } from "./_lib/db.js";
 import {
   discordAvatarUrl,
@@ -136,7 +137,7 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
   const tileRows = await sql`
     SELECT id, position, name, icon_url, required_count, category, description,
            item_ids, require_unique_items, goal_kind, goal_key, goal_target,
-           item_requirements
+           item_requirements, only_from
     FROM tiles WHERE position < ${slotCount} ORDER BY position`;
   const tiles = tileRows.map((t) => {
     const declaredItemIds = (t.item_ids ?? []) as number[];
@@ -179,6 +180,7 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
       goalKey,
       goalTarget: t.goal_target === null ? null : Number(t.goal_target),
       itemRequirements,
+      onlyFrom: (t.only_from ?? []) as string[],
       // The tiles where a manual upload has to say which item it shows and
       // each item only counts once.
       isUniqueItemTile:
@@ -342,6 +344,7 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
           category: t.category,
           description: t.description,
           itemIds: t.itemIds,
+          onlyFrom: t.onlyFrom,
           goalKind: t.goalKind,
           goalKey: t.goalKey,
           goalTarget: t.goalTarget,
@@ -412,6 +415,7 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
         category: t.category,
         description: t.description,
         itemIds: t.itemIds,
+        onlyFrom: t.onlyFrom,
         goalKind: t.goalKind,
         goalKey: t.goalKey,
         goalTarget: t.goalTarget,
@@ -498,6 +502,51 @@ async function getBoard(req: VercelRequest, res: VercelResponse, slim: boolean) 
 }
 
 /**
+ * What the plugin has to know about a tile's items. On a tile that only counts
+ * drops from certain bosses, some items also drop somewhere else: a gold ring
+ * for a Desert Treasure II tile, an onyx for a Zulrah one.
+ *
+ * Older plugins only read `itemIds` and go by the item alone, so those
+ * items are left out of it. Newer ones read `allItemIds`, and compare what
+ * dropped an item with `onlyFrom` for everything in `checkSourceIds`. Both
+ * are in the one response, so every version still shares one cached copy.
+ */
+function itemsForPlugin(tile: { itemIds: number[]; onlyFrom: string[] }) {
+  if (tile.onlyFrom.length === 0) return { itemIds: tile.itemIds };
+  // Nothing known about it, like the drops of a brand new boss.
+  const unknown = (id: number) => !dropData.items[id];
+  const onlyDropsThere = (id: number) => {
+    const sources = dropData.items[id] ?? [];
+    return (
+      sources.length > 0 &&
+      sources.every((s) => tile.onlyFrom.includes(dropData.sources[s]))
+    );
+  };
+  return {
+    itemIds: tile.itemIds.filter((id) => unknown(id) || onlyDropsThere(id)),
+    allItemIds: tile.itemIds,
+    checkSourceIds: tile.itemIds.filter((id) => !onlyDropsThere(id)),
+    onlyFrom: tile.onlyFrom.flatMap((s) => (s === "Revenants" ? REVENANTS : s)),
+  };
+}
+
+/** "Revenants" is one choice on the tile page; in the game they are these. */
+const REVENANTS = [
+  "cyclops",
+  "dark beast",
+  "demon",
+  "dragon",
+  "goblin",
+  "hellhound",
+  "hobgoblin",
+  "imp",
+  "knight",
+  "maledictus",
+  "ork",
+  "pyrefiend",
+].map((kind) => `Revenant ${kind}`);
+
+/**
  * The board with everything the RuneLite plugin doesn't read stripped out.
  *
  * The plugin's own parser already ignores these fields — it just wasn't
@@ -547,6 +596,7 @@ function buildSlimTile(tile: {
   status: string;
   acceptsMoreProof: boolean;
   itemIds: number[];
+  onlyFrom: string[];
   goalKind: string;
   goalKey: string;
   goalTarget: number | null;
@@ -566,7 +616,7 @@ function buildSlimTile(tile: {
     // correct it is on the website (exactly the buildSlimTile bug this
     // project's CLAUDE.md already records once).
     acceptsMoreProof: tile.acceptsMoreProof,
-    itemIds: tile.itemIds,
+    ...itemsForPlugin(tile),
     goalKind: tile.goalKind,
     goalKey: tile.goalKey,
     goalTarget: tile.goalTarget,

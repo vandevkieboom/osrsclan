@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { AdminSubmission, ReviewDecision } from "../../services/admin";
 import { itemIconUrl } from "../../services/board";
 import { useItemNames } from "../../hooks/useItemNames";
-import { buildItemOptions } from "./item-options";
+import { buildItemOptions, onlyItemId } from "./item-options";
 import { ItemRequirementsProgress } from "./item-requirements-progress";
 import { ItemSelect } from "./item-select";
 
@@ -77,7 +77,8 @@ function SubmissionRow({
 }) {
   // Starts at what the plugin found or the player picked; the reviewer can
   // correct it, since they are the one actually looking at the screenshot.
-  const [itemId, setItemId] = useState(sub.itemId);
+  // Undefined until they do.
+  const [pickedItemId, setPickedItemId] = useState<number | null | undefined>();
   // A second click while the first is still on its way would be answered with
   // "someone else already reviewed this".
   const [isSaving, setIsSaving] = useState(false);
@@ -105,6 +106,10 @@ function SubmissionRow({
     },
     itemName,
   );
+  const itemId =
+    pickedItemId === undefined
+      ? (sub.itemId ?? onlyItemId(options))
+      : pickedItemId;
   const picked = options.find((o) => o.itemId === itemId);
   const isFixingApproval = sub.status === "approved";
 
@@ -135,7 +140,8 @@ function SubmissionRow({
           </div>
         )}
         <div className="bingo-admin-meta bingo-admin-meta--timestamp">
-          {itemSource(sub, itemId)} · {new Date(sub.createdAt).toLocaleString()}
+          {sub.uploadedByHand ? "Manual upload" : "Sent by plugin"} ·{" "}
+          {new Date(sub.createdAt).toLocaleString()}
         </div>
         {picked?.full && (
           <div className="bingo-admin-meta bingo-admin-meta--warning">
@@ -147,7 +153,7 @@ function SubmissionRow({
         <ItemSelect
           options={options}
           value={itemId}
-          onChange={setItemId}
+          onChange={setPickedItemId}
           placeholder={needsItem ? "Which item?" : "Which item? (optional)"}
           className="admin-select bingo-admin-item-select"
         />
@@ -200,13 +206,6 @@ function SubmissionRow({
       </button>
     </div>
   );
-}
-
-/** Who says it's this item, so a reviewer knows how much to trust it. */
-function itemSource(sub: AdminSubmission, itemId: number | null): string {
-  if (itemId !== null && itemId !== sub.itemId) return "Picked by you";
-  if (!sub.uploadedByHand) return "Found by the plugin";
-  return sub.itemId !== null ? "Picked by player" : "Uploaded by hand";
 }
 
 function SubmissionGroup({
@@ -272,7 +271,7 @@ function ApprovedRow({
   onOpenLightbox: (url: string) => void;
 }) {
   const [isSaving, setIsSaving] = useState(false);
-  const { proofUrl, reviewedAt } = sub;
+  const { proofUrl, reviewedAt, reviewedBy } = sub;
   const iconUrl = sub.itemId !== null ? itemIconUrl(sub.itemId) : sub.iconUrl;
 
   async function undo() {
@@ -302,13 +301,16 @@ function ApprovedRow({
         <div className="bingo-admin-tile-name">
           {sub.tileName} — {sub.teamName}
         </div>
-        <div className="bingo-admin-meta">
-          {sub.itemId !== null ? itemName(sub.itemId) : "Item not specified"} ·
-          submitted by {sub.submittedBy}
-        </div>
+        <div className="bingo-admin-meta">submitted by {sub.submittedBy}</div>
+        {sub.itemId !== null && (
+          <div className="bingo-admin-meta bingo-admin-meta--item">
+            {itemName(sub.itemId)}
+          </div>
+        )}
         {reviewedAt && (
           <div className="bingo-admin-meta bingo-admin-meta--timestamp">
-            Approved {new Date(reviewedAt).toLocaleString()}
+            Approved{reviewedBy && ` by ${reviewedBy}`} ·{" "}
+            {new Date(reviewedAt).toLocaleString()}
           </div>
         )}
       </div>

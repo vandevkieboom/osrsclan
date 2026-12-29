@@ -192,6 +192,7 @@ async function listSubmissions(req: VercelRequest, res: VercelResponse) {
         "Unknown",
       createdAt: r.created_at,
       reviewedAt: r.reviewed_at ?? null,
+      reviewedBy: r.reviewer_name ?? null,
     };
   };
 
@@ -247,11 +248,14 @@ async function listSubmissions(req: VercelRequest, res: VercelResponse) {
                t.name AS team_name, ti.name AS tile_name, ti.icon_url,
                ti.item_ids,
                ti.require_unique_items, ti.item_requirements,
-               u.discord_username, u.discord_global_name, u.runescape_name
+               u.discord_username, u.discord_global_name, u.runescape_name,
+               COALESCE(a.runescape_name, a.discord_global_name,
+                        a.discord_username) AS reviewer_name
         FROM submissions s
         JOIN teams t ON t.id = s.team_id
         JOIN tiles ti ON ti.id = s.tile_id
         LEFT JOIN users u ON u.id = s.submitted_by
+        LEFT JOIN users a ON a.id = s.reviewed_by
         WHERE s.status = 'approved'
           AND NOT (s.item_id IS NULL
             AND ti.require_unique_items AND ti.item_requirements IS NULL

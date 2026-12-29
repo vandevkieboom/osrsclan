@@ -82,6 +82,7 @@ function placeholderTiles(teamId: number): BoardTile[] {
         : null,
       approvedItemIds: null,
       itemIds: isAdvanced ? [25859, 23956] : SAMPLE_ITEM_IDS,
+      onlyFrom: [],
       proofs:
         status === "none"
           ? []
@@ -195,6 +196,7 @@ export const PLACEHOLDER_REVIEW_QUEUE: ReviewQueue = {
       submittedBy: "SomePlayer",
       createdAt: "2026-08-02T00:00:00.000Z",
       reviewedAt: null,
+      reviewedBy: null,
       itemId: null,
       alreadyApprovedItemIds: [],
       itemRequirementsStatus: null,
@@ -214,6 +216,7 @@ export const PLACEHOLDER_REVIEW_QUEUE: ReviewQueue = {
       submittedBy: "AnotherPlayer",
       createdAt: "2026-08-02T00:00:00.000Z",
       reviewedAt: null,
+      reviewedBy: null,
       itemId: null,
       alreadyApprovedItemIds: [],
       itemRequirementsStatus: null,

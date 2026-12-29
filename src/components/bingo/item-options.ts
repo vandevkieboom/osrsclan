@@ -52,3 +52,8 @@ export function buildItemOptions(
     };
   });
 }
+
+/** The item to start the dropdown on: with a single one there is no choice. */
+export function onlyItemId(options: ItemOption[]): number | null {
+  return options.length === 1 && !options[0].full ? options[0].itemId : null;
+}

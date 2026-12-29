@@ -63,6 +63,8 @@ export interface AdminTile {
    * requireUniqueItems fields above apply as normal." When set, those flat
    * fields are ignored for completion purposes. */
   itemRequirements: ItemRequirement[] | null;
+  /** What the drop has to come from. Empty = anything. */
+  onlyFrom: string[];
 }
 
 /** The xp/kc-goal fields shared by createTile/updateTile's params. */
@@ -88,6 +90,8 @@ export interface AdminSubmission {
   createdAt: string;
   /** Only filled in ReviewQueue.recentlyApproved. */
   reviewedAt: string | null;
+  /** The admin who approved it. Same: only in ReviewQueue.recentlyApproved. */
+  reviewedBy: string | null;
   /** Set by the plugin, by the player's own pick, or by an admin. */
   itemId: number | null;
   /** A screenshot uploaded on the website rather than sent by the plugin. */
@@ -290,6 +294,7 @@ export async function createTile(params: {
   requireUniqueItems?: boolean;
   goal?: TileGoal;
   itemRequirements?: ItemRequirement[] | null;
+  onlyFrom?: string[];
 }): Promise<AdminTile> {
   const {
     position,
@@ -302,6 +307,7 @@ export async function createTile(params: {
     requireUniqueItems = false,
     goal,
     itemRequirements = null,
+    onlyFrom = [],
   } = params;
   const res = await fetch("/api/admin/board?resource=tiles", {
     method: "POST",
@@ -316,6 +322,7 @@ export async function createTile(params: {
       itemIds,
       requireUniqueItems,
       itemRequirements,
+      onlyFrom,
       icon_url: iconUrl,
       required_count: requiredCount,
       ...goal,
@@ -340,6 +347,7 @@ export async function updateTile(params: {
   requireUniqueItems?: boolean;
   goal?: TileGoal;
   itemRequirements?: ItemRequirement[] | null;
+  onlyFrom?: string[];
 }): Promise<AdminTile> {
   const {
     id,
@@ -352,6 +360,7 @@ export async function updateTile(params: {
     requireUniqueItems = false,
     goal,
     itemRequirements = null,
+    onlyFrom = [],
   } = params;
   const res = await fetch("/api/admin/board?resource=tiles", {
     method: "PUT",
@@ -366,6 +375,7 @@ export async function updateTile(params: {
       itemIds,
       requireUniqueItems,
       itemRequirements,
+      onlyFrom,
       icon_url: iconUrl,
       required_count: requiredCount,
       ...goal,

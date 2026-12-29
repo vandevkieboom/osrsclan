@@ -65,6 +65,8 @@ export interface BoardTile {
    * which case itemRequirementsStatus above is the one that actually
    * explains how they combine; this is just "what to show an icon for"). */
   itemIds: number[];
+  /** What the drop has to come from. Empty = anything. */
+  onlyFrom: string[];
 }
 
 // Same public, static CDN api/_lib/icons.ts's itemIconUrl derives tile icons

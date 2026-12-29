@@ -132,6 +132,7 @@ function serializeTile(t: Record<string, unknown>) {
     goalKey,
     goalTarget: t.goal_target === null ? null : Number(t.goal_target),
     itemRequirements: parseItemRequirements(t.item_requirements),
+    onlyFrom: (t.only_from ?? []) as string[],
   };
 }
 
@@ -171,6 +172,21 @@ function parseItemIds(body: unknown): number[] | null {
   const ids = raw.map(Number);
   if (ids.some((n) => !Number.isInteger(n) || n <= 0)) return null;
   return Array.from(new Set(ids));
+}
+
+const MAX_ONLY_FROM = 50;
+
+/**
+ * What a tile's drops have to come from (see only_from in db/schema.sql).
+ * Absent means "from anywhere"; null means malformed, so the caller can 400.
+ */
+function parseOnlyFrom(body: unknown): string[] | null {
+  const raw = (body as { onlyFrom?: unknown } | undefined)?.onlyFrom ?? [];
+  if (!Array.isArray(raw) || raw.length > MAX_ONLY_FROM) return null;
+  if (raw.some((s) => typeof s !== "string" || s.length > 100)) return null;
+  return Array.from(
+    new Set((raw as string[]).map((s) => s.trim()).filter(Boolean)),
+  );
 }
 
 /** `itemIds` is only stored for an entry that has more than one. */
@@ -229,7 +245,7 @@ async function listTiles(res: VercelResponse) {
   const rows = await sql`
     SELECT id, position, name, icon_url, required_count, category, description,
            item_ids, require_unique_items, goal_kind, goal_key, goal_target,
-           item_requirements
+           item_requirements, only_from
     FROM tiles ORDER BY position`;
   res.status(200).json({ tiles: rows.map(serializeTile) });
 }
@@ -262,6 +278,7 @@ async function createTile(req: VercelRequest, res: VercelResponse) {
   );
   const goal = parseGoal(req.body);
   const itemRequirements = parseItemRequirementsInput(req.body);
+  const onlyFrom = parseOnlyFrom(req.body);
   if (
     !Number.isInteger(position) ||
     position < 0 ||
@@ -270,20 +287,21 @@ async function createTile(req: VercelRequest, res: VercelResponse) {
     requiredCount < 1 ||
     itemIds === null ||
     goal === null ||
+    onlyFrom === null ||
     !itemRequirements.ok
   ) {
     res.status(400).json({
       error:
-        "position, name and requiredCount are required, itemRequirements (if given) must be a valid array, and an xp/kc goal needs a goalKey and positive goalTarget",
+        "position, name and requiredCount are required, itemRequirements and onlyFrom (if given) must be valid arrays, and an xp/kc goal needs a goalKey and positive goalTarget",
     });
     return;
   }
   const itemRequirementsJson = serializeItemRequirements(itemRequirements.value);
   try {
     const rows = await sql`
-      INSERT INTO tiles (position, name, icon_url, required_count, category, description, item_ids, require_unique_items, goal_kind, goal_key, goal_target, item_requirements)
-      VALUES (${position}, ${name}, ${iconUrl}, ${requiredCount}, ${category}, ${description}, ${itemIds}::int[], ${requireUniqueItems}, ${goal.goalKind}, ${goal.goalKey}, ${goal.goalTarget}, ${itemRequirementsJson}::jsonb)
-      RETURNING id, position, name, icon_url, required_count, category, description, item_ids, require_unique_items, goal_kind, goal_key, goal_target, item_requirements`;
+      INSERT INTO tiles (position, name, icon_url, required_count, category, description, item_ids, require_unique_items, goal_kind, goal_key, goal_target, item_requirements, only_from)
+      VALUES (${position}, ${name}, ${iconUrl}, ${requiredCount}, ${category}, ${description}, ${itemIds}::int[], ${requireUniqueItems}, ${goal.goalKind}, ${goal.goalKey}, ${goal.goalTarget}, ${itemRequirementsJson}::jsonb, ${onlyFrom}::text[])
+      RETURNING id, position, name, icon_url, required_count, category, description, item_ids, require_unique_items, goal_kind, goal_key, goal_target, item_requirements, only_from`;
     await seedNewGoalTile(goal.goalKind, goal.goalKey);
     res.status(201).json({ tile: serializeTile(rows[0]) });
   } catch (err) {
@@ -323,6 +341,7 @@ async function updateTile(req: VercelRequest, res: VercelResponse) {
   );
   const goal = parseGoal(req.body);
   const itemRequirements = parseItemRequirementsInput(req.body);
+  const onlyFrom = parseOnlyFrom(req.body);
   if (
     !Number.isInteger(id) ||
     !name ||
@@ -330,24 +349,29 @@ async function updateTile(req: VercelRequest, res: VercelResponse) {
     requiredCount < 1 ||
     itemIds === null ||
     goal === null ||
+    onlyFrom === null ||
     !itemRequirements.ok
   ) {
     res.status(400).json({
       error:
-        "id, name and requiredCount are required, itemRequirements (if given) must be a valid array, and an xp/kc goal needs a goalKey and positive goalTarget",
+        "id, name and requiredCount are required, itemRequirements and onlyFrom (if given) must be valid arrays, and an xp/kc goal needs a goalKey and positive goalTarget",
     });
     return;
   }
   const itemRequirementsJson = serializeItemRequirements(itemRequirements.value);
+  // A page opened before this field existed doesn't send it, and must not
+  // wipe what another admin picked.
+  const keepOnlyFrom = req.body?.onlyFrom === undefined;
   const rows = await sql`
     UPDATE tiles SET name = ${name},
       icon_url = COALESCE(NULLIF(${iconUrl}, ''), icon_url), required_count = ${requiredCount},
       category = ${category}, description = ${description}, item_ids = ${itemIds}::int[],
       require_unique_items = ${requireUniqueItems}, goal_kind = ${goal.goalKind},
       goal_key = ${goal.goalKey}, goal_target = ${goal.goalTarget},
-      item_requirements = ${itemRequirementsJson}::jsonb
+      item_requirements = ${itemRequirementsJson}::jsonb,
+      only_from = CASE WHEN ${keepOnlyFrom} THEN only_from ELSE ${onlyFrom}::text[] END
     WHERE id = ${id}
-    RETURNING id, position, name, icon_url, required_count, category, description, item_ids, require_unique_items, goal_kind, goal_key, goal_target, item_requirements`;
+    RETURNING id, position, name, icon_url, required_count, category, description, item_ids, require_unique_items, goal_kind, goal_key, goal_target, item_requirements, only_from`;
   if (rows.length === 0) {
     res.status(404).json({ error: "Tile not found" });
     return;

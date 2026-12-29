@@ -5,6 +5,7 @@ import {
   refreshGoalLatestValues,
 } from "./_lib/board.js";
 import { notifyBoardChanged } from "./_lib/board-cache.js";
+import { loadBingoHours, type BingoHours } from "./_lib/bingo-hours.js";
 import { isSkillMetric } from "./_lib/icons.js";
 
 const BASE_URL = "https://api.wiseoldman.net/v2";
@@ -287,6 +288,27 @@ export default withErrorHandling(async function handler(req, res) {
 
     res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=60");
     res.status(200).json({ status, competitions, bingoActive });
+  } else if (type === "bingo-hours") {
+    let hours: BingoHours | null;
+    try {
+      hours = await loadBingoHours({
+        baseUrl: BASE_URL,
+        groupId: GROUP_ID,
+        headers: WOM_HEADERS,
+      });
+    } catch (err) {
+      console.error("Failed to load bingo hours:", err);
+      res.setHeader("Cache-Control", "no-store");
+      res.status(502).json({ error: "Failed to load hours from WOM." });
+      return;
+    }
+    // Over a megabyte from WOM for a list that only moves when somebody logs
+    // out, so one answer for everybody per half hour.
+    res.setHeader(
+      "Cache-Control",
+      "s-maxage=1800, stale-while-revalidate=3600",
+    );
+    res.status(200).json(hours ?? { players: [] });
   } else if (type === "player") {
     const { username } = req.query;
     if (typeof username !== "string" || !username.trim()) {

@@ -6,10 +6,11 @@ import {
   type BoardTile,
 } from "../../services/board";
 import { useItemNames } from "../../hooks/useItemNames";
-import { initialsOf } from "./bingo-helpers";
-import { buildItemOptions } from "./item-options";
+import { possessive } from "./bingo-helpers";
+import { buildItemOptions, onlyItemId } from "./item-options";
 import { ItemRequirementsProgress } from "./item-requirements-progress";
 import { ItemSelect } from "./item-select";
+import { PlayerAvatar } from "./player-avatar";
 
 /** The corner icon on a screenshot, in the style of the board's own tiles. */
 const PROOF_BADGES: Record<BoardProof["status"], string> = {
@@ -18,20 +19,6 @@ const PROOF_BADGES: Record<BoardProof["status"], string> = {
   rejected: "✕",
   duplicate: "✕",
 };
-
-function ProofAvatar({ proof }: { proof: BoardProof }) {
-  return proof.submittedByAvatarUrl ? (
-    <img
-      src={proof.submittedByAvatarUrl}
-      alt=""
-      className="bingo-detail-contributor-avatar"
-    />
-  ) : (
-    <span className="bingo-detail-contributor-avatar">
-      {initialsOf(proof.submittedBy ?? "?")}
-    </span>
-  );
-}
 
 function ProofList({
   proofs,
@@ -50,10 +37,9 @@ function ProofList({
           key={p.id}
           type="button"
           className="bingo-detail-contributor"
-          data-tooltip="Open screenshot"
           onClick={() => p.proofUrl && onOpenLightbox(p.proofUrl)}
         >
-          <ProofAvatar proof={p} />
+          <PlayerAvatar name={p.submittedBy} avatarUrl={p.submittedByAvatarUrl} />
           <div className="bingo-detail-contributor-info">
             <div className="bingo-detail-contributor-name">
               {p.submittedBy ?? "Unknown"}
@@ -96,7 +82,6 @@ function ProofShots({
             key={p.id}
             type="button"
             className="bingo-detail-shot"
-            data-tooltip={label}
             onClick={() => onOpenLightbox(url)}
           >
             <img
@@ -204,7 +189,8 @@ export function TileDetailPanel({
   // it counts: advanced requirements, or each item only once. On a plain tile
   // just the amount matters, and a valid drop may not even be on the list (a
   // DT2 gold ring), so there it can be left empty.
-  const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+  // Undefined until the player touches the dropdown.
+  const [pickedItemId, setPickedItemId] = useState<number | null | undefined>();
   const hasItemList =
     !!tile && tile.goalKind === "item" && tile.itemIds.length > 0;
   const needsItemPick =
@@ -216,7 +202,7 @@ export function TileDetailPanel({
   useEffect(() => {
     setSelectedFile(null);
     setPreviewUrl(null);
-    setSelectedItemId(null);
+    setPickedItemId(undefined);
   }, [tile?.tileId]);
 
   useEffect(() => {
@@ -247,6 +233,9 @@ export function TileDetailPanel({
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0] ?? null;
+    // Otherwise the browser stays silent when the same file is chosen again,
+    // for example after picking it on the wrong tile first.
+    e.target.value = "";
     setSelectedFile(file);
     setPreviewUrl(file ? URL.createObjectURL(file) : null);
   }
@@ -261,6 +250,8 @@ export function TileDetailPanel({
         itemName,
       )
     : [];
+  const selectedItemId =
+    pickedItemId === undefined ? onlyItemId(itemOptions) : pickedItemId;
   // Not just "something is picked": a teammate's drop can be approved while
   // this form is open.
   const hasUsableItem = itemOptions.some(
@@ -274,7 +265,7 @@ export function TileDetailPanel({
       await onSubmit(selectedFile, selectedItemId ?? undefined);
       setSelectedFile(null);
       setPreviewUrl(null);
-      setSelectedItemId(null);
+      setPickedItemId(undefined);
     } catch {
       // The parent already surfaces the error — keep the selection so the
       // user can retry without re-picking the file/item.
@@ -416,7 +407,7 @@ export function TileDetailPanel({
             <ItemSelect
               options={itemOptions}
               value={selectedItemId}
-              onChange={setSelectedItemId}
+              onChange={setPickedItemId}
               placeholder={
                 needsItemPick
                   ? "Which item does this show? *"
@@ -462,12 +453,12 @@ export function TileDetailPanel({
         <div className="bingo-detail-readonly-note">
           {isLoggedIn ? (
             <>
-              You're viewing {viewingTeamName}'s board. Switch to your own team
+              You're viewing {possessive(viewingTeamName)} board. Switch to your own team
               above to submit proof.
             </>
           ) : (
             <>
-              You're viewing {viewingTeamName}'s board. Log in with Discord to
+              You're viewing {possessive(viewingTeamName)} board. Log in with Discord to
               submit proof.
             </>
           )}

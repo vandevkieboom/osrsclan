@@ -705,6 +705,33 @@ export async function fetchGroupBulkGained(
   return data;
 }
 
+export interface BossHours {
+  metric: string;
+  kills: number;
+  hours: number;
+}
+
+export interface PlayerHours {
+  name: string;
+  hours: number;
+  bosses: BossHours[];
+}
+
+/** Hours of bossing since the bingo started, most first (see
+ * api/_lib/bingo-hours.ts). Empty when WOM has no competition for it. */
+export async function fetchBingoHours(): Promise<PlayerHours[]> {
+  const key = "bingo-hours";
+  const cached = getCached<PlayerHours[]>(key);
+  if (cached) return cached;
+
+  const res = await fetch("/api/wom-proxy?type=bingo-hours");
+  if (!res.ok) throw new Error(`Failed to load hours (${res.status}).`);
+
+  const { players } = (await res.json()) as { players: PlayerHours[] };
+  setCached(key, players);
+  return players;
+}
+
 export async function fetchGroupBulkHiscores(): Promise<
   WomBulkHiscoresEntry[]
 > {

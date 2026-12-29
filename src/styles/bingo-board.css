@@ -15,10 +15,12 @@
   margin-bottom: 1rem;
 }
 
+/* On a phone the progress bar gives up its width, not the text next to it. */
 .bingo-board-head-stat {
   display: flex;
   align-items: center;
   gap: 1.25rem;
+  max-width: 100%;
 }
 
 .bingo-board-head-track {
@@ -38,6 +40,7 @@
   font-family: "MedievalSharp", Arial, Helvetica, sans-serif;
   font-size: 24px;
   text-align: right;
+  white-space: nowrap;
 }
 
 .bingo-board-head-label {
@@ -45,6 +48,7 @@
   letter-spacing: 0.08em;
   color: #8f7a78;
   text-align: right;
+  white-space: nowrap;
 }
 
 .bingo-team-switcher {
@@ -82,9 +86,13 @@
   flex-shrink: 0;
 }
 
+/* The board is square, so capping its width at the window's height keeps the
+   whole of it on screen at any grid size. The tile's details get the rest. */
 .bingo-board-layout {
   display: grid;
-  grid-template-columns: 1fr 340px;
+  grid-template-columns:
+    minmax(0, max(480px, calc(100vh - 40px)))
+    minmax(340px, 1fr);
   gap: 1.5rem;
   align-items: start;
 }
@@ -94,7 +102,8 @@
   flex-direction: column;
   gap: 1rem;
   position: sticky;
-  top: 90px;
+  /* Half of what the board leaves free (see above), so their tops line up. */
+  top: 20px;
 }
 
 .bingo-detail-card {
@@ -242,6 +251,7 @@
 }
 
 .bingo-detail-shot {
+  position: relative;
   display: inline-flex;
   padding: 0;
   border: none;
@@ -390,7 +400,123 @@
   object-fit: contain;
 }
 
+/* Latest drops, hours and drops per player, under the standings and in the same
+   three columns. The rows are the same as the contributors of a tile. */
+.bingo-activity {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  column-gap: 1.25rem;
+  max-width: 1312px;
+  margin-top: 2rem;
+}
+
+/* One height for the rows of all three lists, so they end level too. */
+.bingo-activity section > .bingo-detail-contributors > .bingo-detail-contributor,
+.bingo-activity li > .bingo-detail-contributor {
+  min-height: 48px;
+}
+
+.bingo-activity h2 {
+  margin: 0 0 0.75rem;
+  font-weight: 400;
+}
+
+.bingo-activity section > .bingo-detail-contributors {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bingo-activity-status {
+  border: 1px solid #241d1d;
+  border-radius: 6px;
+  padding: 1rem;
+  font-size: 12px;
+  color: #8f7a78;
+}
+
+.bingo-activity-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.4rem 0 0.4rem 1rem;
+}
+
+.bingo-activity-boss {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0 0.6rem;
+  font-size: 11px;
+  color: #b3a5a3;
+}
+
+.bingo-activity-boss-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.bingo-activity-icon {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+/* The right side of a drop: team and date. */
+.bingo-activity-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.bingo-activity-team {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 10.5px;
+  color: #b3a5a3;
+  white-space: nowrap;
+}
+
+.bingo-activity-rank {
+  width: 18px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #8f7a78;
+}
+
+.bingo-activity-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+/* Next to each other, a long name must not make its row taller. */
+@media (min-width: 901px) {
+  .bingo-activity .bingo-detail-contributor-name,
+  .bingo-activity .bingo-detail-contributor-item {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 900px) {
+  .bingo-activity {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bingo-activity section {
+    margin-bottom: 2rem;
+  }
+
   .bingo-board-layout {
     grid-template-columns: 1fr;
   }
