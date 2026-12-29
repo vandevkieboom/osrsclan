@@ -21,19 +21,18 @@ const RETRY_AFTER_MS = [30_000, 60_000];
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function fetchPatiently(
-  moments: string[],
-  metrics: string[],
+  bundle: FullMoment[],
   isCancelled: () => boolean,
 ) {
   for (const wait of RETRY_AFTER_MS) {
     try {
-      return await fetchKillsAround(moments, metrics);
+      return await fetchKillsAround(bundle);
     } catch (err) {
       await sleep(wait);
       if (isCancelled()) throw err;
     }
   }
-  return fetchKillsAround(moments, metrics);
+  return fetchKillsAround(bundle);
 }
 
 type FullMoment = ReturnType<typeof fullMoments>[number];
@@ -42,18 +41,13 @@ const BUNDLE_MS = 6 * 60 * 60 * 1000;
 
 /** Six hours in one request: fewer of them, and once they're a day old the
  * answer never changes, so the browser keeps it. */
-function inBundles(
-  full: FullMoment[],
-): { moments: string[]; metrics: string[] }[] {
+function inBundles(full: FullMoment[]): FullMoment[][] {
   const bundles = new Map<number, FullMoment[]>();
   for (const m of full) {
     const key = Math.floor(Date.parse(m.moment) / BUNDLE_MS);
     bundles.set(key, [...(bundles.get(key) ?? []), m]);
   }
-  return [...bundles.values()].map((list) => ({
-    moments: list.map((m) => m.moment),
-    metrics: [...new Set(list.flatMap((m) => m.metrics))].sort(),
-  }));
+  return [...bundles.values()];
 }
 
 async function loadKillsAt(
@@ -70,11 +64,7 @@ async function loadKillsAt(
     const askedAt = Date.now();
     await Promise.all(
       batch.map(async (bundle) => {
-        const answer = await fetchPatiently(
-          bundle.moments,
-          bundle.metrics,
-          isCancelled,
-        );
+        const answer = await fetchPatiently(bundle, isCancelled);
         for (const [moment, kills] of Object.entries(answer)) {
           const byKey = Object.entries(kills).map(([name, k]) => [
             rsnKey(name),

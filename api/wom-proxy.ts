@@ -1,3 +1,4 @@
+import { waitUntil } from "@vercel/functions";
 import { withErrorHandling } from "./_lib/handler.js";
 import {
   fetchWomStatsByRsnKey,
@@ -10,11 +11,10 @@ import {
   loadBingoHours,
   loadKillsAround,
   MOMENT_MS,
-  NEXT_UPDATE_MS,
   type BingoHours,
-  type KillsAround,
 } from "./_lib/bingo-hours.js";
 import { isSkillMetric } from "./_lib/icons.js";
+import { keep, readKept } from "./_lib/kept-cache.js";
 
 const BASE_URL = "https://api.wiseoldman.net/v2";
 // Keep in sync with WOM_GROUP_ID in src/constants.ts, vite.config.ts, and
@@ -30,6 +30,17 @@ const WOM_HEADERS: Record<string, string> = {
 
 // A bundle of bingo-kills is asked of WOM slowly, on purpose.
 export const config = { maxDuration: 120 };
+
+const HOURS_KEY = "hours";
+const HOURS_FRESH_MS = 30 * 60 * 1000;
+const HOURS_USABLE_MS = 12 * 60 * 60 * 1000;
+
+/** After the answer, so the visitor doesn't wait for it. */
+function inBackground(work: () => Promise<unknown>) {
+  waitUntil(
+    work().catch((err) => console.error("Failed to look up again:", err)),
+  );
+}
 
 const PERIOD_RE = /^(week|month)$/;
 
@@ -300,21 +311,36 @@ export default withErrorHandling(async function handler(req, res) {
     res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=60");
     res.status(200).json({ status, competitions, bingoActive });
   } else if (type === "bingo-hours") {
-    let hours: BingoHours | null;
-    try {
-      hours = await loadBingoHours({
+    const lookUp = async () => {
+      const found = await loadBingoHours({
         baseUrl: BASE_URL,
         groupId: GROUP_ID,
         headers: WOM_HEADERS,
       });
-    } catch (err) {
-      console.error("Failed to load bingo hours:", err);
-      res.setHeader("Cache-Control", "no-store");
-      res.status(502).json({ error: "Failed to load hours from WOM." });
+      if (found) await keep(HOURS_KEY, found);
+      return found;
+    };
+    // Over a megabyte from WOM for a list that only moves when somebody logs
+    // out, so one answer for everybody per half hour. An older one goes out
+    // right away, and the next visitor gets the new one.
+    const kept = await readKept<BingoHours>(HOURS_KEY);
+    const age = kept ? Date.now() - kept.at : Infinity;
+    let hours = kept?.value ?? null;
+    if (age > HOURS_USABLE_MS) {
+      try {
+        hours = await lookUp();
+      } catch (err) {
+        console.error("Failed to load bingo hours:", err);
+        res.setHeader("Cache-Control", "no-store");
+        res.status(502).json({ error: "Failed to load hours from WOM." });
+        return;
+      }
+    } else if (age > HOURS_FRESH_MS) {
+      inBackground(lookUp);
+      res.setHeader("Cache-Control", "s-maxage=60");
+      res.status(200).json(hours);
       return;
     }
-    // Over a megabyte from WOM for a list that only moves when somebody logs
-    // out, so one answer for everybody per half hour.
     res.setHeader(
       "Cache-Control",
       "s-maxage=1800, stale-while-revalidate=3600",
@@ -337,25 +363,32 @@ export default withErrorHandling(async function handler(req, res) {
     );
     res.status(200).json(prices);
   } else if (type === "bingo-kills") {
-    const moments = String(req.query.moments)
+    // "2026-12-27T13:00:00.000Z~zulrah~nex,2026-12-27T13:10:00.000Z~yama"
+    const questions = String(req.query.moments)
       .split(",")
-      .map((m) => Date.parse(m));
-    const metrics = String(req.query.metrics).split(",");
+      .map((question) => {
+        const [moment, ...metrics] = question.split("~");
+        return { moment: Date.parse(moment), metrics };
+      });
     if (
-      moments.length > 36 ||
-      !moments.every((m) => m % MOMENT_MS === 0 && m <= Date.now()) ||
-      metrics.length > 60 ||
-      !metrics.every((m) => /^[a-z_]+$/.test(m))
+      questions.length > 36 ||
+      !questions.every(
+        ({ moment, metrics }) =>
+          moment % MOMENT_MS === 0 &&
+          moment <= Date.now() &&
+          metrics.length > 0 &&
+          metrics.length <= 60 &&
+          metrics.every((m) => /^[a-z_]+$/.test(m)),
+      )
     ) {
       res.status(400).json({ error: "Invalid moments or metrics" });
       return;
     }
-    let kills: Record<string, KillsAround> | null;
+    let answer: Awaited<ReturnType<typeof loadKillsAround>>;
     try {
-      kills = await loadKillsAround(
+      answer = await loadKillsAround(
         { baseUrl: BASE_URL, groupId: GROUP_ID, headers: WOM_HEADERS },
-        moments,
-        metrics,
+        questions,
       );
     } catch (err) {
       console.error("Failed to load bingo kills:", err);
@@ -363,20 +396,25 @@ export default withErrorHandling(async function handler(req, res) {
       res.status(502).json({ error: "Failed to load kills from WOM." });
       return;
     }
-    if (!kills) {
+    if (!answer) {
       res.setHeader("Cache-Control", "no-store");
       res.status(404).json({ error: "No bingo right now" });
       return;
     }
     // The past doesn't change, so every moment is asked of WOM once. Only the
     // first update after it can still come in.
-    res.setHeader(
-      "Cache-Control",
-      Date.now() > Math.max(...moments) + MOMENT_MS + NEXT_UPDATE_MS
-        ? "public, max-age=2592000, s-maxage=2592000, immutable"
-        : "s-maxage=10800, stale-while-revalidate=86400",
-    );
-    res.status(200).json(kills);
+    if (answer.recheck) {
+      inBackground(answer.recheck);
+      res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=86400");
+    } else {
+      res.setHeader(
+        "Cache-Control",
+        answer.isFinal
+          ? "public, max-age=2592000, s-maxage=2592000, immutable"
+          : "s-maxage=10800, stale-while-revalidate=86400",
+      );
+    }
+    res.status(200).json(answer.kills);
   } else if (type === "player") {
     const { username } = req.query;
     if (typeof username !== "string" || !username.trim()) {

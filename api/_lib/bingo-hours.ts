@@ -6,6 +6,8 @@
 // so the same kills would be worth fewer hours (Zilyana: half). Everyone gets
 // the ironman rates instead.
 
+import { keep, readKept } from "./kept-cache.js";
+
 interface Competition {
   id: number;
   title: string;
@@ -95,6 +97,13 @@ export async function currentCompetition(opts: WomOptions, now: number) {
   return findBingoCompetition(competitions.list, now);
 }
 
+async function participantIds(opts: WomOptions, competitionId: number) {
+  const { participations } = await getWom<{
+    participations: { playerId: number }[];
+  }>(opts, `/competitions/${competitionId}`);
+  return new Set(participations.map((p) => p.playerId));
+}
+
 /** Per player and boss: the kill count at the last update before a moment and
  * at the first one after it. Null where WOM has no such update. */
 export type KillsAround = Record<
@@ -103,45 +112,115 @@ export type KillsAround = Record<
 >;
 
 /** How long after a moment its next update still counts. */
-export const NEXT_UPDATE_MS = DAY_MS;
+const NEXT_UPDATE_MS = DAY_MS;
 
 /** Moments are rounded down to this, on the site too (bingo-luck.ts). */
 export const MOMENT_MS = 10 * 60 * 1000;
 /** Two questions per moment, and WOM takes 100 a minute. */
 const PACE_MS = 1_500;
 
-/** What everybody's kill counts were around these moments, for the luck on the stats tab (see src/components/bingo/bingo-luck.ts). Null when
- * there is no bingo. */
-export async function loadKillsAround(
-  opts: WomOptions,
-  moments: number[],
-  metrics: string[],
-): Promise<Record<string, KillsAround> | null> {
-  const competition = await currentCompetition(opts, Date.now());
-  if (!competition) return null;
-  const start = Date.parse(competition.startsAt);
-  const result: Record<string, KillsAround> = {};
-  for (const [i, moment] of moments.entries()) {
+/** While its next update can still come in, a moment is looked up again after
+ * this long. */
+const RECHECK_MS = 3 * 60 * 60 * 1000;
+/** Per answer, so that a full stats tab doesn't ask WOM everything at once. */
+const MAX_RECHECKS = 3;
+
+const isSettled = (moment: number, at: number) =>
+  at > moment + MOMENT_MS + NEXT_UPDATE_MS;
+
+async function inPace<T>(list: T[], ask: (item: T) => Promise<void>) {
+  for (const [i, item] of list.entries()) {
     const askedAt = Date.now();
-    result[new Date(moment).toISOString()] = await killsAroundMoment(
-      opts,
-      start,
-      moment,
-      metrics,
-    );
-    if (i < moments.length - 1) {
+    await ask(item);
+    if (i < list.length - 1) {
       const wait = askedAt + PACE_MS - Date.now();
       await new Promise((resolve) => setTimeout(resolve, Math.max(0, wait)));
     }
   }
-  return result;
+}
+
+/** A moment, and the bosses somebody wants to know about. */
+export interface KillsQuestion {
+  moment: number;
+  metrics: string[];
+}
+
+interface KeptKills {
+  metrics: string[];
+  kills: KillsAround;
+}
+
+/** What everybody's kill counts were around these moments, for the luck on the
+ * stats tab (see src/components/bingo/bingo-luck.ts). Null when there is no
+ * bingo. `recheck` is there when some are due to be looked up again: that's for
+ * after the answer, so nobody waits for it. */
+export async function loadKillsAround(
+  opts: WomOptions,
+  questions: KillsQuestion[],
+): Promise<{
+  kills: Record<string, KillsAround>;
+  /** Nothing in it can change anymore. */
+  isFinal: boolean;
+  recheck: (() => Promise<void>) | null;
+} | null> {
+  const competition = await currentCompetition(opts, Date.now());
+  if (!competition) return null;
+  const start = Date.parse(competition.startsAt);
+  const killsKey = (moment: number) => `kills:${start}:${moment}`;
+  const known = new Map<number, KillsAround>();
+  let isFinal = true;
+  let players: Promise<Set<number>> | null = null;
+  const lookUp = async ({ moment, metrics }: KillsQuestion) => {
+    isFinal &&= isSettled(moment, Date.now());
+    players ??= participantIds(opts, competition.id);
+    const kills = await killsAroundMoment(
+      opts,
+      start,
+      { moment, metrics },
+      await players,
+    );
+    known.set(moment, kills);
+    await keep<KeptKills>(killsKey(moment), { metrics, kills });
+  };
+
+  const missing: KillsQuestion[] = [];
+  const due: (KillsQuestion & { at: number })[] = [];
+  await Promise.all(
+    questions.map(async ({ moment, metrics }) => {
+      const kept = await readKept<KeptKills>(killsKey(moment));
+      const all = [...new Set([...(kept?.value.metrics ?? []), ...metrics])];
+      if (!kept || all.length > kept.value.metrics.length) {
+        missing.push({ moment, metrics: all });
+        return;
+      }
+      known.set(moment, kept.value.kills);
+      if (isSettled(moment, kept.at)) return;
+      isFinal = false;
+      if (Date.now() > kept.at + RECHECK_MS) {
+        due.push({ moment, metrics: all, at: kept.at });
+      }
+    }),
+  );
+  await inPace(missing, lookUp);
+
+  const oldest = due.sort((a, b) => a.at - b.at).slice(0, MAX_RECHECKS);
+  return {
+    kills: Object.fromEntries(
+      questions.map(({ moment }) => [
+        new Date(moment).toISOString(),
+        known.get(moment) ?? {},
+      ]),
+    ),
+    isFinal,
+    recheck: oldest.length > 0 ? () => inPace(oldest, lookUp) : null,
+  };
 }
 
 async function killsAroundMoment(
   opts: WomOptions,
   start: number,
-  moment: number,
-  metrics: string[],
+  { moment, metrics }: KillsQuestion,
+  players: Set<number>,
 ): Promise<KillsAround> {
   const now = Date.now();
   const end = moment + MOMENT_MS;
@@ -154,7 +233,7 @@ async function killsAroundMoment(
     });
     return getWom<
       {
-        player: { displayName: string };
+        player: { id: number; displayName: string };
         data: { metric: string; start: number; end: number }[];
       }[]
     >(opts, `/groups/${opts.groupId}/bulk-gained?${range}`);
@@ -167,6 +246,7 @@ async function killsAroundMoment(
   const kills: KillsAround = {};
   const put = (list: typeof before, side: 0 | 1) => {
     for (const { player, data } of list) {
+      if (!players.has(player.id)) continue;
       for (const d of data) {
         if (!metrics.includes(d.metric)) continue;
         const known = ((kills[player.displayName] ??= {})[d.metric] ??= [
@@ -200,10 +280,8 @@ export async function loadBingoHours(
   });
   // One request for everybody's gains in everything: WOM asks not to go
   // through the bosses one by one.
-  const [details, rateList, gained] = await Promise.all([
-    get<{ participations: { playerId: number }[] }>(
-      `/competitions/${competition.id}`,
-    ),
+  const [participants, rateList, gained] = await Promise.all([
+    participantIds(opts, competition.id),
     get<{ boss: string; rate: number }[]>(
       "/efficiency/rates?metric=ehb&type=ironman",
     ),
@@ -215,7 +293,6 @@ export async function loadBingoHours(
     >(`/groups/${opts.groupId}/bulk-gained?${range}`),
   ]);
 
-  const participants = new Set(details.participations.map((p) => p.playerId));
   const rates = new Map(rateList.map((r) => [r.boss, r.rate]));
   const round = (hours: number) => Math.round(hours * 100) / 100;
 

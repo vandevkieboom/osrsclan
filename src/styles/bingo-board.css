@@ -387,17 +387,57 @@
   align-items: center;
   justify-content: center;
   z-index: 100;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+/* As large as fits, also when the screenshot itself is smaller. The buttons
+   are above it. */
+.bingo-lightbox-img {
+  flex-shrink: 0;
+  width: min(96vw, calc((100dvh - 128px) * var(--ratio)));
+  max-width: none;
+  cursor: zoom-in;
+}
+
+.bingo-lightbox-img.zoomed {
+  cursor: grab;
+}
+
+.bingo-lightbox-img.zoomed:active {
+  cursor: grabbing;
+}
+
+.bingo-lightbox-buttons {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+.bingo-lightbox-buttons button {
+  width: 40px;
+  height: 40px;
+  border: 1px solid #2a1315;
+  border-radius: 8px;
+  background: #120809;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
   cursor: pointer;
 }
 
-.bingo-lightbox-img {
-  max-width: 70vw;
-  max-height: 70vh;
-  background: #120809;
-  border: 1px solid #2a1315;
-  border-radius: 8px;
-  padding: 20px;
-  object-fit: contain;
+.bingo-lightbox-buttons button:hover:enabled {
+  background: #1a0d0e;
+}
+
+.bingo-lightbox-buttons button:disabled {
+  color: #7a655f;
+  cursor: default;
 }
 
 .bingo-activity-icon {
@@ -553,12 +593,28 @@
 
 .bingo-stat-list {
   grid-column: 1 / -1;
-  list-style: none;
-  margin: 0;
-  padding: 0.5rem 0;
+  padding: 1rem 0 0.5rem;
   border: 1px solid #2a1315;
   border-radius: 8px;
   background: #120809;
+}
+
+.bingo-stat-list .wc-search {
+  display: block;
+  width: calc(100% - 2.75rem);
+  margin: 0 1.375rem 0.5rem;
+}
+
+.bingo-stat-list ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bingo-stat-none {
+  margin: 0;
+  padding: 0.75rem 1.375rem;
+  color: #8f7a78;
 }
 
 .bingo-stat-list li + li {
@@ -589,6 +645,16 @@
 
 .bingo-stat-row:hover {
   background: #1a0d0e;
+}
+
+.bingo-stat-row.empty {
+  box-sizing: border-box;
+  background: none;
+  cursor: default;
+}
+
+.bingo-stat-row.empty::after {
+  content: none;
 }
 
 .bingo-stat-row::after {
@@ -674,6 +740,11 @@
   .bingo-stat-more,
   .bingo-latest-drops {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Any smaller and an iPhone zooms the whole page in. */
+  .bingo-stat-list .wc-search {
+    font-size: 16px;
   }
 
   /* Two lines: the team goes under the name. */

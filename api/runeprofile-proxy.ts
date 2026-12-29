@@ -25,8 +25,9 @@ import {
   type FullAccountResponse,
 } from "../src/services/runeprofile.js";
 import { checkClanRequirement } from "../src/services/clan-requirement.js";
-import { loadNewClogs } from "./_lib/bingo-clogs.js";
+import { loadNewClogs, type NewClog } from "./_lib/bingo-clogs.js";
 import { currentCompetition } from "./_lib/bingo-hours.js";
+import { keep, readKept } from "./_lib/kept-cache.js";
 
 // refreshLeaderboard's fan-out below takes minutes against a roster this size
 // — RuneProfile's rate limit forces it to go slowly (see the concurrency notes
@@ -511,14 +512,20 @@ async function getBingoClogs(req: VercelRequest, res: VercelResponse) {
       res.status(404).json({ error: "No bingo on that day" });
       return;
     }
-    const clogs = await loadNewClogs(
-      { baseUrl: RP_BASE, headers: RP_HEADERS },
-      from,
-      to,
-    );
+    const isOver = now > dayStart + DAY_MS + 60_000;
+    const key = `clogs:${from}:${to}`;
+    let clogs = isOver ? (await readKept<NewClog[]>(key))?.value : undefined;
+    if (!clogs) {
+      clogs = await loadNewClogs(
+        { baseUrl: RP_BASE, headers: RP_HEADERS },
+        from,
+        to,
+      );
+      if (isOver) await keep(key, clogs);
+    }
     res.setHeader(
       "Cache-Control",
-      now > dayStart + DAY_MS + 60_000
+      isOver
         ? "public, max-age=2592000, s-maxage=2592000, immutable"
         : "s-maxage=1800, stale-while-revalidate=86400",
     );

@@ -786,17 +786,16 @@ export type KillsAround = Record<
 >;
 
 export async function fetchKillsAround(
-  moments: string[],
-  metrics: string[],
+  questions: { moment: string; metrics: string[] }[],
 ): Promise<Record<string, KillsAround>> {
-  const key = `bingo-kills:${moments.join()}:${metrics.join()}`;
+  const moments = questions
+    .map(({ moment, metrics }) => [moment, ...metrics].join("~"))
+    .join();
+  const key = `bingo-kills:${moments}`;
   const cached = getCached<Record<string, KillsAround>>(key);
   if (cached) return cached;
 
-  const query = new URLSearchParams({
-    moments: moments.join(),
-    metrics: metrics.join(),
-  });
+  const query = new URLSearchParams({ moments });
   const res = await fetch(`/api/wom-proxy?type=bingo-kills&${query}`);
   if (!res.ok) throw new Error(`Failed to load kills (${res.status}).`);
 

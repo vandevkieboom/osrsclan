@@ -5,7 +5,7 @@ import { useBingoClogs } from "../../hooks/useBingoClogs";
 import { useBingoKills } from "../../hooks/useBingoKills";
 import { useDropWorth } from "../../hooks/useDropWorth";
 import { useItemNames } from "../../hooks/useItemNames";
-import { approvedDrops, dropsPerPlayer, type Drop } from "./bingo-drops";
+import { approvedDrops, dropsPerPlayer, itemOf, type Drop } from "./bingo-drops";
 import { bossName, rsnKey } from "./bingo-helpers";
 import { bingoLuck, type BossLuck, type Luck, type PlayerLuck } from "./bingo-luck";
 import { DropRow } from "./bingo-rows";
@@ -45,9 +45,20 @@ function BossRow({ metric, children }: { metric: string; children: ReactNode }) 
   );
 }
 
-function ClogRow({ clog, itemName }: { clog: NewClog; itemName: string }) {
-  return (
-    <div className="bingo-stat-boss">
+function ClogRow({
+  clog,
+  itemName,
+  proofUrl,
+  onOpenLightbox,
+}: {
+  clog: NewClog;
+  itemName: string;
+  /** Null for a slot nobody sent in for the board. */
+  proofUrl: string | null;
+  onOpenLightbox: (url: string) => void;
+}) {
+  const row = (
+    <>
       <img
         src={itemIconUrl(clog.itemId)}
         alt=""
@@ -57,9 +68,21 @@ function ClogRow({ clog, itemName }: { clog: NewClog; itemName: string }) {
         <div className="bingo-detail-contributor-item">{itemName}</div>
         <div className="bingo-detail-contributor-ts">
           {new Date(clog.at).toLocaleString()}
+          {!proofUrl && " (no screenshot)"}
         </div>
       </div>
-    </div>
+    </>
+  );
+  return proofUrl ? (
+    <button
+      type="button"
+      className="bingo-detail-contributor"
+      onClick={() => onOpenLightbox(proofUrl)}
+    >
+      {row}
+    </button>
+  ) : (
+    <div className="bingo-stat-boss">{row}</div>
   );
 }
 
@@ -150,6 +173,20 @@ export function BingoStats({
     if (known.some((c) => c.itemId === clog.itemId)) continue;
     clogsByPlayer.set(key, [...known, clog]);
   }
+  /** The screenshot of a new slot: the player's own drop of that item, and with
+   * several the one closest to it. */
+  const clogProof = (clog: NewClog) => {
+    const at = Date.parse(clog.at);
+    const [closest] = drops
+      .filter(
+        ({ proof, tile }) =>
+          proof.proofUrl &&
+          rsnKey(proof.submittedBy ?? "") === rsnKey(clog.name) &&
+          itemOf(proof, tile) === clog.itemId,
+      )
+      .sort((a, b) => Math.abs(a.time - at) - Math.abs(b.time - at));
+    return closest?.proof.proofUrl ?? null;
+  };
   const lastClog = (list: NewClog[]) =>
     Math.max(...list.map((c) => Date.parse(c.at)));
   const byClogs = teams
@@ -251,6 +288,11 @@ export function BingoStats({
         )),
   });
 
+  const unluckiest = [...luck.players].reverse();
+  const everybody = teams.flatMap((team) =>
+    team.members.map((name) => player(name, team)),
+  );
+
   // In rows of three: what players got, their luck, and the rest.
   const stats: Stat[] = [
     {
@@ -281,6 +323,8 @@ export function BingoStats({
                 key={clog.itemId}
                 clog={clog}
                 itemName={itemName(clog.itemId)}
+                proofUrl={clogProof(clog)}
+                onOpenLightbox={onOpenLightbox}
               />
             )),
       })),
@@ -288,13 +332,12 @@ export function BingoStats({
     {
       title: "Luckiest player",
       entries: luck.players.filter((p) => p.score > 0.5).map(playerLuck),
+      rest: luck.players.filter((p) => p.score <= 0.5).map(playerLuck),
     },
     {
       title: "Unluckiest player",
-      entries: luck.players
-        .filter((p) => p.score < 0.5)
-        .reverse()
-        .map(playerLuck),
+      entries: unluckiest.filter((p) => p.score < 0.5).map(playerLuck),
+      rest: unluckiest.filter((p) => p.score >= 0.5).map(playerLuck),
     },
     {
       title: "Driest",
@@ -345,6 +388,7 @@ export function BingoStats({
           <StatCard
             key={stat.title}
             stat={stat}
+            players={everybody}
             isOpen={openTitle === stat.title}
             onToggle={() =>
               setOpenTitle(openTitle === stat.title ? null : stat.title)
