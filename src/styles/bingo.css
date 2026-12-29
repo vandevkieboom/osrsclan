@@ -585,7 +585,8 @@ select.bingo-admin-item-select {
 
 /* The same arrow as the dropdowns. */
 .bingo-admin-recent > summary::after,
-.bingo-activity [aria-expanded]::after {
+.bingo-stat-toggle::after,
+.bingo-stat-row::after {
   content: "";
   flex-shrink: 0;
   width: 10px;
@@ -595,7 +596,8 @@ select.bingo-admin-item-select {
 }
 
 .bingo-admin-recent[open] > summary::after,
-.bingo-activity [aria-expanded="true"]::after {
+.bingo-stats [aria-expanded="true"] .bingo-stat-toggle::after,
+.bingo-stat-row[aria-expanded="true"]::after {
   transform: rotate(180deg);
 }
 

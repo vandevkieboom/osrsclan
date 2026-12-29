@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { AdminSubmission, ReviewDecision } from "../../services/admin";
 import { itemIconUrl } from "../../services/board";
 import { useItemNames } from "../../hooks/useItemNames";
-import { buildItemOptions, onlyItemId } from "./item-options";
+import { buildItemOptions, onlyItemId, OTHER_ITEM } from "./item-options";
 import { ItemRequirementsProgress } from "./item-requirements-progress";
 import { ItemSelect } from "./item-select";
 
@@ -64,6 +64,25 @@ function groupOldestFirst(submissions: AdminSubmission[]): Group[] {
   }));
 }
 
+const isUniqueItemTile = (sub: AdminSubmission) =>
+  sub.requireUniqueItems &&
+  !sub.itemRequirementsStatus &&
+  sub.tileItemIds.length > 0;
+
+const itemOptionsOf = (
+  sub: AdminSubmission,
+  itemName: (itemId: number) => string,
+) =>
+  buildItemOptions(
+    {
+      itemRequirementsStatus: sub.itemRequirementsStatus,
+      itemIds: sub.tileItemIds,
+      usedUpItemIds: isUniqueItemTile(sub) ? sub.alreadyApprovedItemIds : [],
+      mustBeListed: isUniqueItemTile(sub),
+    },
+    itemName,
+  );
+
 function SubmissionRow({
   sub,
   itemName,
@@ -91,24 +110,13 @@ function SubmissionRow({
     }
   }
 
-  const isUniqueItemTile =
-    sub.requireUniqueItems &&
-    !sub.itemRequirementsStatus &&
-    sub.tileItemIds.length > 0;
-  // Same rule as the player's upload form (see TileDetailPanel): on a plain
-  // tile the item is only information and can stay empty.
-  const needsItem = isUniqueItemTile || sub.itemRequirementsStatus !== null;
-  const options = buildItemOptions(
-    {
-      itemRequirementsStatus: sub.itemRequirementsStatus,
-      itemIds: sub.tileItemIds,
-      usedUpItemIds: isUniqueItemTile ? sub.alreadyApprovedItemIds : [],
-    },
-    itemName,
-  );
+  // On a plain tile the item doesn't decide whether it counts.
+  const needsItem =
+    isUniqueItemTile(sub) || sub.itemRequirementsStatus !== null;
+  const options = itemOptionsOf(sub, itemName);
   const itemId =
     pickedItemId === undefined
-      ? (sub.itemId ?? onlyItemId(options))
+      ? (sub.itemId ?? onlyItemId(options) ?? (needsItem ? null : OTHER_ITEM))
       : pickedItemId;
   const picked = options.find((o) => o.itemId === itemId);
   const isFixingApproval = sub.status === "approved";
@@ -127,14 +135,14 @@ function SubmissionRow({
 
   return (
     <div className="bingo-admin-row">
-      {itemId != null ? (
+      {itemId ? (
         <img src={itemIconUrl(itemId)} alt="" className="bingo-admin-icon" />
       ) : (
         <span className="bingo-admin-icon bingo-admin-icon--placeholder" aria-hidden="true" />
       )}
       <div className="bingo-admin-info">
         <div className="bingo-admin-meta">submitted by {sub.submittedBy}</div>
-        {itemId != null && (
+        {!!itemId && (
           <div className="bingo-admin-meta bingo-admin-meta--item">
             {picked?.name ?? itemName(itemId)}
           </div>
@@ -154,7 +162,7 @@ function SubmissionRow({
           options={options}
           value={itemId}
           onChange={setPickedItemId}
-          placeholder={needsItem ? "Which item?" : "Which item? (optional)"}
+          placeholder="Which item?"
           className="admin-select bingo-admin-item-select"
         />
       )}
@@ -271,7 +279,13 @@ function ApprovedRow({
   onOpenLightbox: (url: string) => void;
 }) {
   const [isSaving, setIsSaving] = useState(false);
+  const [pickedItemId, setPickedItemId] = useState<number | null>(OTHER_ITEM);
   const { proofUrl, reviewedAt, reviewedBy } = sub;
+  // Nobody said what it was, so that can still be filled in.
+  const options =
+    sub.itemId === null && sub.tileItemIds.length > 1
+      ? itemOptionsOf(sub, itemName)
+      : [];
   const iconUrl = sub.itemId !== null ? itemIconUrl(sub.itemId) : sub.iconUrl;
 
   async function undo() {
@@ -282,9 +296,13 @@ function ApprovedRow({
     ) {
       return;
     }
+    await save("reopen");
+  }
+
+  async function save(decision: ReviewDecision, itemId?: number) {
     setIsSaving(true);
     try {
-      await onReview(sub.id, "reopen");
+      await onReview(sub.id, decision, itemId);
     } finally {
       setIsSaving(false);
     }
@@ -314,6 +332,15 @@ function ApprovedRow({
           </div>
         )}
       </div>
+      {options.length > 0 && (
+        <ItemSelect
+          options={options}
+          value={pickedItemId}
+          onChange={setPickedItemId}
+          placeholder="Which item?"
+          className="admin-select bingo-admin-item-select"
+        />
+      )}
       {proofUrl && (
         <button
           type="button"
@@ -321,6 +348,16 @@ function ApprovedRow({
           onClick={() => onOpenLightbox(proofUrl)}
         >
           View proof
+        </button>
+      )}
+      {options.length > 0 && (
+        <button
+          type="button"
+          className="bingo-admin-approve"
+          disabled={isSaving || !pickedItemId}
+          onClick={() => pickedItemId && save("set-item", pickedItemId)}
+        >
+          SAVE ITEM
         </button>
       )}
       <button

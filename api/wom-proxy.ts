@@ -5,7 +5,15 @@ import {
   refreshGoalLatestValues,
 } from "./_lib/board.js";
 import { notifyBoardChanged } from "./_lib/board-cache.js";
-import { loadBingoHours, type BingoHours } from "./_lib/bingo-hours.js";
+import { loadItemPrices } from "./_lib/item-prices.js";
+import {
+  loadBingoHours,
+  loadKillsAround,
+  MOMENT_MS,
+  NEXT_UPDATE_MS,
+  type BingoHours,
+  type KillsAround,
+} from "./_lib/bingo-hours.js";
 import { isSkillMetric } from "./_lib/icons.js";
 
 const BASE_URL = "https://api.wiseoldman.net/v2";
@@ -19,6 +27,9 @@ const WOM_HEADERS: Record<string, string> = {
   "User-Agent": "vandevkieboom",
   ...(API_KEY ? { "x-api-key": API_KEY } : {}),
 };
+
+// A bundle of bingo-kills is asked of WOM slowly, on purpose.
+export const config = { maxDuration: 120 };
 
 const PERIOD_RE = /^(week|month)$/;
 
@@ -309,6 +320,63 @@ export default withErrorHandling(async function handler(req, res) {
       "s-maxage=1800, stale-while-revalidate=3600",
     );
     res.status(200).json(hours ?? { players: [] });
+  } else if (type === "item-prices") {
+    let prices: Record<string, number>;
+    try {
+      prices = await loadItemPrices();
+    } catch (err) {
+      console.error("Failed to load item prices:", err);
+      res.setHeader("Cache-Control", "no-store");
+      res.status(502).json({ error: "Failed to load item prices." });
+      return;
+    }
+    // One look a day for everybody together.
+    res.setHeader(
+      "Cache-Control",
+      "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400",
+    );
+    res.status(200).json(prices);
+  } else if (type === "bingo-kills") {
+    const moments = String(req.query.moments)
+      .split(",")
+      .map((m) => Date.parse(m));
+    const metrics = String(req.query.metrics).split(",");
+    if (
+      moments.length > 36 ||
+      !moments.every((m) => m % MOMENT_MS === 0 && m <= Date.now()) ||
+      metrics.length > 60 ||
+      !metrics.every((m) => /^[a-z_]+$/.test(m))
+    ) {
+      res.status(400).json({ error: "Invalid moments or metrics" });
+      return;
+    }
+    let kills: Record<string, KillsAround> | null;
+    try {
+      kills = await loadKillsAround(
+        { baseUrl: BASE_URL, groupId: GROUP_ID, headers: WOM_HEADERS },
+        moments,
+        metrics,
+      );
+    } catch (err) {
+      console.error("Failed to load bingo kills:", err);
+      res.setHeader("Cache-Control", "no-store");
+      res.status(502).json({ error: "Failed to load kills from WOM." });
+      return;
+    }
+    if (!kills) {
+      res.setHeader("Cache-Control", "no-store");
+      res.status(404).json({ error: "No bingo right now" });
+      return;
+    }
+    // The past doesn't change, so every moment is asked of WOM once. Only the
+    // first update after it can still come in.
+    res.setHeader(
+      "Cache-Control",
+      Date.now() > Math.max(...moments) + MOMENT_MS + NEXT_UPDATE_MS
+        ? "public, max-age=2592000, s-maxage=2592000, immutable"
+        : "s-maxage=10800, stale-while-revalidate=86400",
+    );
+    res.status(200).json(kills);
   } else if (type === "player") {
     const { username } = req.query;
     if (typeof username !== "string" || !username.trim()) {

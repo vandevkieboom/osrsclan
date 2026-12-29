@@ -733,8 +733,8 @@ async function submitTile(req: VercelRequest, res: VercelResponse) {
     return;
   }
   // Which item the player says it shows. Required on a tile using
-  // item_requirements or require_unique_items; optional everywhere else, where
-  // it changes nothing about what counts.
+  // item_requirements or require_unique_items; everywhere else nothing means
+  // "Other item", and it changes nothing about what counts.
   const rawItemId = Number(req.body?.itemId);
   const itemId = Number.isInteger(rawItemId) && rawItemId > 0 ? rawItemId : undefined;
 

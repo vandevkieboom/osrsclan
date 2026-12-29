@@ -1,3 +1,14 @@
+import { METRIC_GROUPS } from "../../services/wom";
+
+const BOSS_NAMES = new Map(
+  METRIC_GROUPS.flatMap((g) => g.metrics.map((m) => [m.value, m.label])),
+);
+
+/** What the hiscores call a boss, from Wise Old Man's name for it. */
+export function bossName(metric: string): string {
+  return BOSS_NAMES.get(metric) ?? metric;
+}
+
 export function initialsOf(name: string): string {
   return name.charAt(0).toUpperCase();
 }

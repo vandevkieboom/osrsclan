@@ -15,6 +15,9 @@ import { PLACEHOLDER_BOARD_CONFIG, PLACEHOLDER_TILES } from "./placeholders";
 import { ranks } from "../../data/ranks-data";
 import { ItemsField } from "./items-field";
 import { OnlyFromField } from "./only-from-field";
+import type { DropData } from "../../data/drop-sources";
+import { loadDropData } from "../bingo/tile-bosses";
+import { TileLuckLabel } from "./tile-luck-label";
 
 // Real item name+icon pairs borrowed from the ranking page's own item list,
 // so a freshly created tile already shows something concrete on the board
@@ -533,10 +536,12 @@ function valuesEqual(a: TileFormValues, b: TileFormValues): boolean {
 
 function TileRow({
   tile,
+  dropData,
   onSave,
   onDelete,
 }: {
   tile: AdminTile;
+  dropData: DropData | null;
   onSave: (values: TileFormValues) => void;
   onDelete: () => void;
 }) {
@@ -616,7 +621,10 @@ function TileRow({
         ) : (
           <span className="admin-tile-row-icon admin-icon-placeholder" aria-hidden="true" />
         )}
-        <div className="admin-tile-row-name">{tile.name}</div>
+        <div className="admin-tile-row-name">
+          {tile.name}
+          {dropData && <TileLuckLabel tile={tile} data={dropData} />}
+        </div>
         {tile.category && (
           <div className="admin-tile-row-category">{tile.category}</div>
         )}
@@ -757,6 +765,11 @@ export function TilesPanel() {
 
   useEffect(reload, []);
 
+  const [dropData, setDropData] = useState<DropData | null>(null);
+  useEffect(() => {
+    loadDropData().then(setDropData, () => {});
+  }, []);
+
   async function handleAddTile(position: number, values: TileFormValues) {
     try {
       await createTile({ position, ...values });
@@ -871,6 +884,7 @@ export function TilesPanel() {
             <TileRow
               key={tile.position}
               tile={tile}
+              dropData={dropData}
               onSave={(values) => handleSaveTile(tile.id, values)}
               onDelete={() => handleDeleteTile(tile.id)}
             />

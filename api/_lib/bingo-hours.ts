@@ -15,6 +15,8 @@ interface Competition {
 
 export interface BossHours {
   metric: string;
+  /** The kill count at the start of the bingo; -1 when WOM had none. */
+  start: number;
   kills: number;
   hours: number;
 }
@@ -22,6 +24,9 @@ export interface BossHours {
 export interface BingoHours {
   players: { name: string; hours: number; bosses: BossHours[] }[];
 }
+
+/** Counted by WOM, but not in its hours. The luck on the stats tab needs them. */
+const CLUES = /^clue_scrolls_(?!all$)/;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** How long after a bingo its hours stay up. */
@@ -45,36 +50,144 @@ export function findBingoCompetition(
 }
 
 export function hoursPerBoss(
-  gains: { metric: string; gained: number }[],
+  gains: { metric: string; gained: number; start: number }[],
   rates: Map<string, number>,
 ): BossHours[] {
   return gains
-    .flatMap(({ metric, gained }) => {
+    .flatMap(({ metric, gained, start }) => {
+      if (CLUES.test(metric) && gained > 0) {
+        return [{ metric, start, kills: gained, hours: 0 }];
+      }
       const rate = rates.get(metric);
       return rate && gained > 0
-        ? [{ metric, kills: gained, hours: gained / rate }]
+        ? [{ metric, start, kills: gained, hours: gained / rate }]
         : [];
     })
     .sort((a, b) => b.hours - a.hours);
 }
 
-/** Null when there is no bingo competition. Throws when WOM can't be reached. */
-export async function loadBingoHours(opts: {
+interface WomOptions {
   baseUrl: string;
   groupId: number;
   headers: Record<string, string>;
-}): Promise<BingoHours | null> {
-  const get = async <T>(path: string): Promise<T> => {
-    const res = await fetch(`${opts.baseUrl}${path}`, { headers: opts.headers });
-    if (!res.ok) throw new Error(`WOM returned ${res.status} for ${path}`);
-    return (await res.json()) as T;
+}
+
+async function getWom<T>(opts: WomOptions, path: string): Promise<T> {
+  const res = await fetch(`${opts.baseUrl}${path}`, { headers: opts.headers });
+  if (!res.ok) throw new Error(`WOM returned ${res.status} for ${path}`);
+  return (await res.json()) as T;
+}
+
+/** The stats tab asks about many moments at once; one look is enough. */
+const COMPETITIONS_TTL_MS = 5 * 60 * 1000;
+let competitions: { list: Competition[]; at: number } | null = null;
+
+async function currentCompetition(opts: WomOptions, now: number) {
+  if (!competitions || now - competitions.at > COMPETITIONS_TTL_MS) {
+    const list = await getWom<Competition[]>(
+      opts,
+      `/groups/${opts.groupId}/competitions?limit=20`,
+    );
+    competitions = { list, at: now };
+  }
+  return findBingoCompetition(competitions.list, now);
+}
+
+/** Per player and boss: the kill count at the last update before a moment and
+ * at the first one after it. Null where WOM has no such update. */
+export type KillsAround = Record<
+  string,
+  Record<string, [number | null, number | null]>
+>;
+
+/** How long after a moment its next update still counts. */
+export const NEXT_UPDATE_MS = DAY_MS;
+
+/** Moments are rounded down to this, on the site too (bingo-luck.ts). */
+export const MOMENT_MS = 10 * 60 * 1000;
+/** Two questions per moment, and WOM takes 100 a minute. */
+const PACE_MS = 1_500;
+
+/** What everybody's kill counts were around these moments, for the luck on the stats tab (see src/components/bingo/bingo-luck.ts). Null when
+ * there is no bingo. */
+export async function loadKillsAround(
+  opts: WomOptions,
+  moments: number[],
+  metrics: string[],
+): Promise<Record<string, KillsAround> | null> {
+  const competition = await currentCompetition(opts, Date.now());
+  if (!competition) return null;
+  const start = Date.parse(competition.startsAt);
+  const result: Record<string, KillsAround> = {};
+  for (const [i, moment] of moments.entries()) {
+    const askedAt = Date.now();
+    result[new Date(moment).toISOString()] = await killsAroundMoment(
+      opts,
+      start,
+      moment,
+      metrics,
+    );
+    if (i < moments.length - 1) {
+      const wait = askedAt + PACE_MS - Date.now();
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, wait)));
+    }
+  }
+  return result;
+}
+
+async function killsAroundMoment(
+  opts: WomOptions,
+  start: number,
+  moment: number,
+  metrics: string[],
+): Promise<KillsAround> {
+  const now = Date.now();
+  const end = moment + MOMENT_MS;
+
+  const gains = async (from: number, to: number) => {
+    if (from >= to) return [];
+    const range = new URLSearchParams({
+      startDate: new Date(from).toISOString(),
+      endDate: new Date(to).toISOString(),
+    });
+    return getWom<
+      {
+        player: { displayName: string };
+        data: { metric: string; start: number; end: number }[];
+      }[]
+    >(opts, `/groups/${opts.groupId}/bulk-gained?${range}`);
   };
+  const [before, after] = await Promise.all([
+    gains(start, moment),
+    gains(end, Math.min(now, end + NEXT_UPDATE_MS)),
+  ]);
+
+  const kills: KillsAround = {};
+  const put = (list: typeof before, side: 0 | 1) => {
+    for (const { player, data } of list) {
+      for (const d of data) {
+        if (!metrics.includes(d.metric)) continue;
+        const known = ((kills[player.displayName] ??= {})[d.metric] ??= [
+          null,
+          null,
+        ]);
+        known[side] = side === 0 ? d.end : d.start;
+      }
+    }
+  };
+  put(before, 0);
+  put(after, 1);
+  return kills;
+}
+
+/** Null when there is no bingo competition. Throws when WOM can't be reached. */
+export async function loadBingoHours(
+  opts: WomOptions,
+): Promise<BingoHours | null> {
+  const get = <T>(path: string) => getWom<T>(opts, path);
 
   const now = Date.now();
-  const competition = findBingoCompetition(
-    await get<Competition[]>(`/groups/${opts.groupId}/competitions?limit=20`),
-    now,
-  );
+  const competition = await currentCompetition(opts, now);
   if (!competition) return null;
 
   const range = new URLSearchParams({
@@ -95,7 +208,7 @@ export async function loadBingoHours(opts: {
     get<
       {
         player: { id: number; displayName: string };
-        data: { metric: string; gained: number }[];
+        data: { metric: string; gained: number; start: number }[];
       }[]
     >(`/groups/${opts.groupId}/bulk-gained?${range}`),
   ]);
@@ -114,7 +227,7 @@ export async function loadBingoHours(opts: {
         bosses: bosses.map((b) => ({ ...b, hours: round(b.hours) })),
       };
     })
-    .filter((p) => p.hours > 0)
+    .filter((p) => p.bosses.length > 0)
     .sort((a, b) => b.hours - a.hours);
   return { players };
 }

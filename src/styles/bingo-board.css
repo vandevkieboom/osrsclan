@@ -400,65 +400,6 @@
   object-fit: contain;
 }
 
-/* Latest drops, hours and drops per player, under the standings and in the same
-   three columns. The rows are the same as the contributors of a tile. */
-.bingo-activity {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: start;
-  column-gap: 1.25rem;
-  max-width: 1312px;
-  margin-top: 2rem;
-}
-
-/* One height for the rows of all three lists, so they end level too. */
-.bingo-activity section > .bingo-detail-contributors > .bingo-detail-contributor,
-.bingo-activity li > .bingo-detail-contributor {
-  min-height: 48px;
-}
-
-.bingo-activity h2 {
-  margin: 0 0 0.75rem;
-  font-weight: 400;
-}
-
-.bingo-activity section > .bingo-detail-contributors {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.bingo-activity-status {
-  border: 1px solid #241d1d;
-  border-radius: 6px;
-  padding: 1rem;
-  font-size: 12px;
-  color: #8f7a78;
-}
-
-.bingo-activity-details {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  padding: 0.4rem 0 0.4rem 1rem;
-}
-
-.bingo-activity-boss {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  padding: 0 0.6rem;
-  font-size: 11px;
-  color: #b3a5a3;
-}
-
-.bingo-activity-boss-icon {
-  width: 18px;
-  height: 18px;
-  object-fit: contain;
-  flex-shrink: 0;
-}
-
 .bingo-activity-icon {
   width: 28px;
   height: 28px;
@@ -483,25 +424,241 @@
   white-space: nowrap;
 }
 
-.bingo-activity-rank {
-  width: 18px;
-  text-align: center;
-  font-size: 12px;
+/* The stats tab: cards like those of the teams, in the same three columns. */
+.bingo-stats {
+  max-width: 1312px;
+}
+
+/* Dense: an open list takes the row below, and the cards after it still fill
+   the row it came from. */
+.bingo-stat-cards {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  gap: 1.25rem;
+  margin-bottom: 1.25rem;
+}
+
+.bingo-stat-card {
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Two left for the last row: half of it each. */
+.bingo-stat-card:nth-of-type(3n + 1):nth-last-of-type(2),
+.bingo-stat-card:nth-of-type(3n + 2):last-of-type {
+  grid-column: span 3;
+}
+
+.bingo-stat-card.open {
+  border-color: var(--team-accent);
+}
+
+.bingo-stat-title {
+  font-size: 11px;
   font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: #8f7a78;
 }
 
-.bingo-activity-count {
-  font-size: 12px;
+.bingo-stat-winner {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.bingo-stat-winner .bingo-detail-contributor-avatar {
+  width: 60px;
+  height: 60px;
+  font-size: 22px;
+}
+
+.bingo-stat-winner-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.bingo-stat-score {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+/* On a narrow card the detail goes under the number. */
+.bingo-stat-winner .bingo-stat-score {
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+}
+
+.bingo-stat-number {
+  font-size: 13px;
   font-weight: 700;
   color: var(--text-primary);
   white-space: nowrap;
 }
 
+.bingo-stat-winner .bingo-stat-number {
+  font-size: 24px;
+  line-height: 1.2;
+  color: var(--text-heading);
+}
+
+.bingo-stat-detail,
+.bingo-stat-sub {
+  font-size: 12px;
+  color: #8f7a78;
+}
+
+.bingo-stat-name {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.bingo-stat-winner .bingo-stat-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.bingo-stat-name,
+.bingo-stat-sub,
+.bingo-stat-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bingo-stat-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 12px;
+  color: #c9b8b6;
+}
+
+.bingo-stats-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #8f7a78;
+}
+
+.bingo-stat-list {
+  grid-column: 1 / -1;
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem 0;
+  border: 1px solid #2a1315;
+  border-radius: 8px;
+  background: #120809;
+}
+
+.bingo-stat-list li + li {
+  border-top: 1px solid #211012;
+}
+
+/* The gap is that of the cards plus their padding, so the columns start where
+   the text of the cards does. */
+.bingo-stat-row,
+.bingo-stat-more {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 4rem;
+  align-items: center;
+  padding: 0 1.375rem;
+}
+
+.bingo-stat-row {
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bingo-stat-row:hover {
+  background: #1a0d0e;
+}
+
+.bingo-stat-row::after {
+  position: absolute;
+  right: 1.375rem;
+}
+
+.bingo-stat-player {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.bingo-stat-rank {
+  width: 16px;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #8f7a78;
+}
+
+.bingo-stat-more {
+  row-gap: 0.75rem;
+  padding-top: 0.5rem;
+  padding-bottom: 1rem;
+}
+
+.bingo-stat-more-label {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  font-weight: 700;
+  color: #8f7a78;
+}
+
+.bingo-stat-boss,
+.bingo-stat-more .bingo-detail-contributor {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+/* On the leaderboard, over the same three columns as the teams. */
+.bingo-latest {
+  max-width: 1312px;
+  margin-top: 2rem;
+}
+
+.bingo-latest h2 {
+  margin: 0 0 0.75rem;
+  font-weight: 400;
+}
+
+.bingo-latest-drops {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem 1.25rem;
+}
+
+.bingo-latest-drops > .bingo-detail-contributor {
+  min-height: 48px;
+}
+
 /* Next to each other, a long name must not make its row taller. */
 @media (min-width: 901px) {
-  .bingo-activity .bingo-detail-contributor-name,
-  .bingo-activity .bingo-detail-contributor-item {
+  .bingo-latest .bingo-detail-contributor-name,
+  .bingo-latest .bingo-detail-contributor-item {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -509,12 +666,39 @@
 }
 
 @media (max-width: 900px) {
-  .bingo-activity {
+  .bingo-stat-cards {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .bingo-stat-more,
+  .bingo-latest-drops {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .bingo-activity section {
-    margin-bottom: 2rem;
+  /* Two lines: the team goes under the name. */
+  .bingo-stat-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 1rem;
+    padding: 0.6rem 2.75rem 0.6rem 1.375rem;
+  }
+
+  .bingo-stat-row .bingo-stat-sub {
+    grid-row: 2;
+    padding-left: calc(16px + 22px + 1.5rem);
+  }
+
+  .bingo-stat-row .bingo-stat-score {
+    grid-area: 1 / 2 / span 2;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+  }
+
+  .bingo-stat-row .bingo-stat-detail {
+    max-width: 7.5rem;
+    white-space: normal;
+    text-align: right;
   }
 
   .bingo-board-layout {

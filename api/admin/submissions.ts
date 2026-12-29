@@ -428,7 +428,9 @@ async function reviewSubmission(
   const decision = req.body?.decision;
   const rawItemId = Number(req.body?.itemId);
   const itemId = Number.isInteger(rawItemId) && rawItemId > 0 ? rawItemId : undefined;
-  // "set-item" and "undo-approval" are only for the approvedWithoutItem list.
+  // "Other item" on a plain tile: also when something else was filled in.
+  const isOtherItem = req.body?.itemId === 0;
+  // "set-item" and "undo-approval" are only for approvals without an item.
   // "reopen" works on any approval.
   const DECISIONS = [
     "approved",
@@ -485,7 +487,9 @@ async function reviewSubmission(
   // Approving can only ever add credit, it can't un-complete a tile.
   const tile = limitedTile(sub);
   const itemIds = (sub.item_ids ?? []) as number[];
-  const effectiveItemId = itemId ?? (sub.item_id as number | null) ?? undefined;
+  const effectiveItemId = isOtherItem
+    ? undefined
+    : (itemId ?? (sub.item_id as number | null) ?? undefined);
   const isUniqueItemTile =
     tile.requireUniqueItems && !tile.itemRequirements && itemIds.length > 0;
 
@@ -496,7 +500,8 @@ async function reviewSubmission(
     }
     const rows = await sql`
       UPDATE submissions
-      SET status = 'approved', reviewed_by = ${adminId}, reviewed_at = now()
+      SET status = 'approved', reviewed_by = ${adminId}, reviewed_at = now(),
+          item_id = NULL
       WHERE id = ${id} AND status = 'pending'
       RETURNING id`;
     if (rows.length > 0) await postBingoDropWebhook(id);

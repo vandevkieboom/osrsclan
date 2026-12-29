@@ -16,7 +16,8 @@ import {
   type ReviewDecision,
   type ReviewQueue,
 } from "../services/admin";
-import { BingoActivity } from "../components/bingo/bingo-activity";
+import { BingoStats } from "../components/bingo/bingo-stats";
+import { LatestDrops } from "../components/bingo/latest-drops";
 import { TeamCard } from "../components/bingo/team-card";
 import { possessive } from "../components/bingo/bingo-helpers";
 import { TileFace } from "../components/bingo/tile-face";
@@ -28,7 +29,7 @@ import {
   PLACEHOLDER_REVIEW_QUEUE,
 } from "../components/bingo/placeholders";
 
-type View = "leaderboard" | "board" | "admin";
+type View = "leaderboard" | "board" | "stats" | "admin";
 
 export function BingoPage() {
   const { user, isAdmin } = useAuth();
@@ -411,6 +412,13 @@ export function BingoPage() {
           >
             BOARD
           </button>
+          <button
+            type="button"
+            className={`bingo-tab${view === "stats" ? " active" : ""}`}
+            onClick={() => setView("stats")}
+          >
+            STATS
+          </button>
           {isAdmin && (
             <button
               type="button"
@@ -439,8 +447,12 @@ export function BingoPage() {
                 </div>
               )}
             </div>
-            <BingoActivity teams={board.teams} onOpenLightbox={setLightboxUrl} />
+            <LatestDrops teams={board.teams} onOpenLightbox={setLightboxUrl} />
           </>
+        )}
+
+        {view === "stats" && (
+          <BingoStats teams={board.teams} onOpenLightbox={setLightboxUrl} />
         )}
 
         {view === "board" && !boardTeam && (

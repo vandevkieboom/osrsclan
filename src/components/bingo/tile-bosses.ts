@@ -54,6 +54,10 @@ export function metricsForSource(name: string): string[] {
   return METRICS_BY_NAME.get(bossKey(name)) ?? [];
 }
 
+const ALL_METRICS = new Set(ALL_BOSSES.map((b) => b.value));
+/** False for a boss that's too new for this site. */
+export const isKnownBoss = (metric: string) => ALL_METRICS.has(metric);
+
 const LABELS = new Map(BOSSES.map((b) => [b.value, b.label]));
 
 /** What the hiscores call it, so "royal titans" finds Branda and Eldric. */

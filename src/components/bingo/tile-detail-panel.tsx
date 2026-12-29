@@ -7,7 +7,8 @@ import {
 } from "../../services/board";
 import { useItemNames } from "../../hooks/useItemNames";
 import { possessive } from "./bingo-helpers";
-import { buildItemOptions, onlyItemId } from "./item-options";
+import { itemOf } from "./bingo-drops";
+import { buildItemOptions, onlyItemId, OTHER_ITEM_NAME } from "./item-options";
 import { ItemRequirementsProgress } from "./item-requirements-progress";
 import { ItemSelect } from "./item-select";
 import { PlayerAvatar } from "./player-avatar";
@@ -48,7 +49,7 @@ function ProofList({
               <div
                 className={`bingo-detail-contributor-item${p.itemId === null ? " bingo-detail-contributor-item--unknown" : ""}`}
               >
-                {p.itemId === null ? "Item not specified" : itemName(p.itemId)}
+                {p.itemId === null ? OTHER_ITEM_NAME : itemName(p.itemId)}
               </div>
             )}
             <div className="bingo-detail-contributor-ts">
@@ -185,16 +186,12 @@ export function TileDetailPanel({
 }) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  // Which item this screenshot shows. Required only where that decides whether
-  // it counts: advanced requirements, or each item only once. On a plain tile
-  // just the amount matters, and a valid drop may not even be on the list (a
-  // DT2 gold ring), so there it can be left empty.
-  // Undefined until the player touches the dropdown.
+  // Which item this screenshot shows. Always asked: the stats need it, even
+  // where it doesn't decide whether the drop counts. Undefined until the player
+  // touches the dropdown.
   const [pickedItemId, setPickedItemId] = useState<number | null | undefined>();
   const hasItemList =
     !!tile && tile.goalKind === "item" && tile.itemIds.length > 0;
-  const needsItemPick =
-    hasItemList && (!!tile.itemRequirementsStatus || !!tile.approvedItemIds);
   const itemName = useItemNames(hasItemList);
 
   // A newly selected tile shouldn't carry over the previous tile's pending
@@ -246,6 +243,7 @@ export function TileDetailPanel({
           itemRequirementsStatus: tile.itemRequirementsStatus,
           itemIds: tile.itemIds,
           usedUpItemIds: tile.approvedItemIds ?? [],
+          mustBeListed: !!tile.approvedItemIds,
         },
         itemName,
       )
@@ -260,9 +258,9 @@ export function TileDetailPanel({
 
   async function handleSubmit() {
     if (!selectedFile) return;
-    if (needsItemPick && !hasUsableItem) return;
+    if (hasItemList && !hasUsableItem) return;
     try {
-      await onSubmit(selectedFile, selectedItemId ?? undefined);
+      await onSubmit(selectedFile, selectedItemId || undefined);
       setSelectedFile(null);
       setPreviewUrl(null);
       setPickedItemId(undefined);
@@ -389,7 +387,7 @@ export function TileDetailPanel({
         // Keyed so every tile opens on its contributors.
         <ProofSection
           key={`${viewingTeamName}:${tile.tileId}`}
-          proofs={tile.proofs}
+          proofs={tile.proofs.map((p) => ({ ...p, itemId: itemOf(p, tile) }))}
           itemName={hasItemList ? itemName : null}
           onOpenLightbox={onOpenLightbox}
         />
@@ -408,11 +406,7 @@ export function TileDetailPanel({
               options={itemOptions}
               value={selectedItemId}
               onChange={setPickedItemId}
-              placeholder={
-                needsItemPick
-                  ? "Which item does this show? *"
-                  : "Which item is it? (optional)"
-              }
+              placeholder="Which item does this show? *"
               className="bingo-detail-item-select"
             />
           )}
@@ -442,7 +436,7 @@ export function TileDetailPanel({
             disabled={
               !selectedFile ||
               isUploading ||
-              (needsItemPick && !hasUsableItem) ||
+              (hasItemList && !hasUsableItem) ||
               tile.status === "approved"
             }
           >

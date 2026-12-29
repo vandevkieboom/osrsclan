@@ -707,6 +707,8 @@ export async function fetchGroupBulkGained(
 
 export interface BossHours {
   metric: string;
+  /** The kill count at the start of the bingo; -1 when WOM had none. */
+  start: number;
   kills: number;
   hours: number;
 }
@@ -730,6 +732,47 @@ export async function fetchBingoHours(): Promise<PlayerHours[]> {
   const { players } = (await res.json()) as { players: PlayerHours[] };
   setCached(key, players);
   return players;
+}
+
+/** Item id -> Grand Exchange price. */
+export async function fetchItemPrices(): Promise<Record<string, number>> {
+  const key = "item-prices";
+  const cached = getCached<Record<string, number>>(key);
+  if (cached) return cached;
+
+  const res = await fetch("/api/wom-proxy?type=item-prices");
+  if (!res.ok) throw new Error(`Failed to load prices (${res.status}).`);
+
+  const prices = (await res.json()) as Record<string, number>;
+  setCached(key, prices);
+  return prices;
+}
+
+/** Per player and boss: the kill count at the last update before a moment and
+ * at the first one after it. */
+export type KillsAround = Record<
+  string,
+  Record<string, [number | null, number | null]>
+>;
+
+export async function fetchKillsAround(
+  moments: string[],
+  metrics: string[],
+): Promise<Record<string, KillsAround>> {
+  const key = `bingo-kills:${moments.join()}:${metrics.join()}`;
+  const cached = getCached<Record<string, KillsAround>>(key);
+  if (cached) return cached;
+
+  const query = new URLSearchParams({
+    moments: moments.join(),
+    metrics: metrics.join(),
+  });
+  const res = await fetch(`/api/wom-proxy?type=bingo-kills&${query}`);
+  if (!res.ok) throw new Error(`Failed to load kills (${res.status}).`);
+
+  const kills = (await res.json()) as Record<string, KillsAround>;
+  setCached(key, kills);
+  return kills;
 }
 
 export async function fetchGroupBulkHiscores(): Promise<
