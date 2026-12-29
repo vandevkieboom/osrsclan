@@ -1,4 +1,5 @@
 import { DISCORD_URL } from "../data/links";
+import { Snow } from "./snow";
 
 const CLAN_CAPACITY = 500;
 
@@ -32,6 +33,7 @@ export function Hero({ stats }: HeroProps) {
         />
       </div>
       <div className="hero-veil" aria-hidden="true" />
+      <Snow />
 
       <div className="hero-layer">
         <div className="hero-inner">
