@@ -3,7 +3,7 @@
 // minutes; its Runtime Cache doesn't.
 import { getCache } from "@vercel/functions";
 
-interface Kept<T> {
+export interface Kept<T> {
   value: T;
   /** When it was looked up. */
   at: number;

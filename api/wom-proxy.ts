@@ -364,11 +364,18 @@ export default withErrorHandling(async function handler(req, res) {
     res.status(200).json(prices);
   } else if (type === "bingo-kills") {
     // "2026-12-27T13:00:00.000Z~zulrah~nex,2026-12-27T13:10:00.000Z~yama"
+    // Pages from before 29 December 2026 name the bosses separately.
+    const { metrics: shared } = req.query;
+    const isLoose = typeof shared === "string";
     const questions = String(req.query.moments)
       .split(",")
       .map((question) => {
         const [moment, ...metrics] = question.split("~");
-        return { moment: Date.parse(moment), metrics };
+        return {
+          moment: Date.parse(moment),
+          metrics: isLoose ? shared.split(",") : metrics,
+          isLoose,
+        };
       });
     if (
       questions.length > 36 ||

@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { AdminSubmission, ReviewDecision } from "../../services/admin";
 import { itemIconUrl } from "../../services/board";
 import { useItemNames } from "../../hooks/useItemNames";
-import { buildItemOptions, onlyItemId, OTHER_ITEM } from "./item-options";
+import { buildItemOptions, onlyItemId } from "./item-options";
 import { ItemRequirementsProgress } from "./item-requirements-progress";
 import { ItemSelect } from "./item-select";
 
@@ -78,7 +78,6 @@ const itemOptionsOf = (
       itemRequirementsStatus: sub.itemRequirementsStatus,
       itemIds: sub.tileItemIds,
       usedUpItemIds: isUniqueItemTile(sub) ? sub.alreadyApprovedItemIds : [],
-      mustBeListed: isUniqueItemTile(sub),
     },
     itemName,
   );
@@ -110,24 +109,26 @@ function SubmissionRow({
     }
   }
 
-  // On a plain tile the item doesn't decide whether it counts.
+  // On a plain tile the item doesn't decide whether it counts, but the stats
+  // need it.
   const needsItem =
     isUniqueItemTile(sub) || sub.itemRequirementsStatus !== null;
   const options = itemOptionsOf(sub, itemName);
   const itemId =
     pickedItemId === undefined
-      ? (sub.itemId ?? onlyItemId(options) ?? (needsItem ? null : OTHER_ITEM))
+      ? (sub.itemId ?? onlyItemId(options))
       : pickedItemId;
   const picked = options.find((o) => o.itemId === itemId);
   const isFixingApproval = sub.status === "approved";
 
-  const blockedReason = !needsItem
-    ? null
-    : !picked
-      ? "Pick which item this screenshot shows first"
-      : picked.full
-        ? "This team already has this item"
-        : null;
+  const isItemMissing = needsItem
+    ? !picked
+    : options.length > 0 && itemId === null;
+  const blockedReason = isItemMissing
+    ? "Pick which item this screenshot shows first"
+    : needsItem && picked?.full
+      ? "This team already has this item"
+      : null;
 
   // Narrowed to a local so the `onClick` closure below still knows it's a
   // string — TS drops property-access narrowing across a function boundary.
@@ -279,7 +280,7 @@ function ApprovedRow({
   onOpenLightbox: (url: string) => void;
 }) {
   const [isSaving, setIsSaving] = useState(false);
-  const [pickedItemId, setPickedItemId] = useState<number | null>(OTHER_ITEM);
+  const [pickedItemId, setPickedItemId] = useState<number | null>(null);
   const { proofUrl, reviewedAt, reviewedBy } = sub;
   // Nobody said what it was, so that can still be filled in.
   const options =

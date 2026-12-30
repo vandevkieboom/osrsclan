@@ -1,6 +1,7 @@
 import type { DropData } from "../../data/drop-sources";
 import {
   NO_FIXED_CHANCE,
+  NO_KNOWN_RATE,
   NORMAL_RUN,
   OFTEN_IN_GROUPS,
   PER_ITEM,
@@ -71,6 +72,7 @@ export function tileLuck(tile: LuckTile, data: DropData): TileLuck {
   const missing = new Set<string>();
   const perItem = sourcesPerItem(tile, data);
   tile.itemIds.forEach((itemId, i) => {
+    if (NO_KNOWN_RATE.has(itemId)) return;
     // Fished, for example: known, but nobody counts that.
     if (perItem[i].length === 0 && !data.otherRates[itemId]) {
       missing.add(`item ${itemId}`);

@@ -16,6 +16,7 @@ import {
   type ReviewDecision,
   type ReviewQueue,
 } from "../services/admin";
+import { prepareKills } from "../hooks/useBingoKills";
 import { BingoStats } from "../components/bingo/bingo-stats";
 import { LatestDrops } from "../components/bingo/latest-drops";
 import { TeamCard } from "../components/bingo/team-card";
@@ -249,14 +250,17 @@ export function BingoPage() {
   async function reloadBoard(fresh = false) {
     if (fresh) {
       try {
-        applyBoard(await fetchBoard({ fresh: true }), null);
+        const data = await fetchBoard({ fresh: true });
+        applyBoard(data, null);
+        return data;
       } catch (err) {
         handleLoadError(err);
       }
-      return;
+      return null;
     }
     const status = await fetchBoardStatus().catch(() => null);
     await loadBoard(status?.boardVersion ?? null);
+    return null;
   }
 
   // Re-fetch whenever the active tab changes, not just on first load — the
@@ -324,7 +328,9 @@ export function BingoPage() {
     setError(null);
     try {
       await reviewSubmission(id, decision, itemId);
-      reloadBoard(true);
+      void reloadBoard(true)
+        .then((after) => after && board && prepareKills(board.teams, after.teams))
+        .catch((err) => console.error("Failed to prepare the stats:", err));
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to review submission",

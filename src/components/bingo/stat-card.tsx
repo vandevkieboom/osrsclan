@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { BoardTeam } from "../../services/board";
+import { PlayerSearchInput } from "../hiscores/player-search-input";
 import { rsnKey } from "./bingo-helpers";
 import { PlayerAvatar } from "./player-avatar";
 
@@ -87,7 +88,8 @@ function EmptyRow({ player }: { player: StatPlayer }) {
   );
 }
 
-/** The top of a ranking, and with a search everybody in the bingo. */
+/** The top of a ranking, and with a search everybody in the bingo. The few
+ * teams are all there already. */
 function StatList({
   stat: { title, entries, rest = [] },
   players,
@@ -98,11 +100,8 @@ function StatList({
   const [query, setQuery] = useState("");
   const wanted = rsnKey(query.trim());
   const isTeams = entries[0].name === entries[0].team.name;
-  // A player finds their team too, and a team all of its players.
   const isFound = ({ name, team }: StatPlayer) =>
-    [name, team.name, ...(isTeams ? team.members : [])].some((n) =>
-      rsnKey(n).includes(wanted),
-    );
+    [name, team.name].some((n) => rsnKey(n).includes(wanted));
 
   const ranked = [...entries, ...rest].map((entry, i) => ({
     entry,
@@ -112,21 +111,19 @@ function StatList({
     ? ranked.filter(({ entry }) => isFound(entry))
     : ranked.slice(0, Math.min(entries.length, LIST_LENGTH));
   const names = new Set(ranked.map(({ entry }) => rsnKey(entry.name)));
-  const empty =
-    wanted && !isTeams
-      ? players.filter((p) => !names.has(rsnKey(p.name)) && isFound(p))
-      : [];
+  const empty = wanted
+    ? players.filter((p) => !names.has(rsnKey(p.name)) && isFound(p))
+    : [];
 
   return (
     <div className="bingo-stat-list">
-      <input
-        className="wc-search"
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search a player or team…"
-        aria-label={`Search in ${title}`}
-      />
+      {!isTeams && (
+        <PlayerSearchInput
+          value={query}
+          onChange={setQuery}
+          placeholder="Search by name or team"
+        />
+      )}
       <ol aria-label={title}>
         {shown.map(({ entry, rank }) => (
           <StatRow key={entry.key} rank={rank} entry={entry} />

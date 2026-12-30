@@ -1,4 +1,4 @@
-// "Most clogs" on the stats tab: every new collection log slot in the clan on
+// "Account progression" on the stats tab: every new collection log slot in the clan on
 // one day of the bingo. RuneProfile keeps a list of those with their dates, for
 // everybody who uses its plugin.
 

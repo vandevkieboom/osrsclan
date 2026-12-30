@@ -82,6 +82,23 @@ async function loadKillsAt(
   return killsAt;
 }
 
+/** After a review: has the site ask WOM about what that made full, so the next
+ * visitor of the stats tab doesn't wait for it. If this fails, they do. */
+export async function prepareKills(
+  before: BoardTeam[],
+  after: BoardTeam[],
+): Promise<void> {
+  const dropData = await loadDropData();
+  const known = new Map(
+    fullMoments(before, dropData).map((m) => [m.moment, m.metrics]),
+  );
+  const added = fullMoments(after, dropData).filter(
+    ({ moment, metrics }) =>
+      !metrics.every((metric) => known.get(moment)?.includes(metric)),
+  );
+  for (const bundle of inBundles(added)) await fetchKillsAround(bundle);
+}
+
 /** Everybody's kills this bingo, and what they were when each tile was done. */
 export function useBingoKills(teams: BoardTeam[]) {
   const [kills, setKills] = useState<{

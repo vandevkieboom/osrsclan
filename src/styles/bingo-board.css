@@ -593,16 +593,20 @@
 
 .bingo-stat-list {
   grid-column: 1 / -1;
-  padding: 1rem 0 0.5rem;
+  padding: 0.5rem 0;
   border: 1px solid #2a1315;
   border-radius: 8px;
   background: #120809;
 }
 
-.bingo-stat-list .wc-search {
-  display: block;
-  width: calc(100% - 2.75rem);
-  margin: 0 1.375rem 0.5rem;
+.bingo-stat-list .player-search-wrap {
+  display: flex;
+  margin: 0.5rem 1.375rem;
+}
+
+.bingo-stat-list .player-search-input {
+  flex: 1;
+  min-width: 0;
 }
 
 .bingo-stat-list ol {
@@ -740,11 +744,6 @@
   .bingo-stat-more,
   .bingo-latest-drops {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* Any smaller and an iPhone zooms the whole page in. */
-  .bingo-stat-list .wc-search {
-    font-size: 16px;
   }
 
   /* Two lines: the team goes under the name. */

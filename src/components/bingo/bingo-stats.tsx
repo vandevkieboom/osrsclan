@@ -173,7 +173,7 @@ export function BingoStats({
     if (known.some((c) => c.itemId === clog.itemId)) continue;
     clogsByPlayer.set(key, [...known, clog]);
   }
-  /** The screenshot of a new slot: the player's own drop of that item, and with
+  /** The screenshot of a new clog: the player's own drop of that item, and with
    * several the one closest to it. */
   const clogProof = (clog: NewClog) => {
     const at = Date.parse(clog.at);
@@ -207,7 +207,7 @@ export function BingoStats({
     tileLucks.some(({ luck }) => luck.isEstimate) &&
       "Luck in raids and at group bosses is an estimate.",
     notInLuck.length > 0 && `Not counted for luck: ${notInLuck.join(", ")}.`,
-    byClogs.length > 0 && "Clogs are only known for players on RuneProfile.",
+    byClogs.length > 0 && "Collection logs are only known for players on RuneProfile.",
   ].filter((note) => note !== false);
 
   const dropRows = (list: Drop[]) =>
@@ -293,7 +293,8 @@ export function BingoStats({
     team.members.map((name) => player(name, team)),
   );
 
-  // In rows of three: what players got, their luck, and the rest.
+  // In rows of three: what players did, their luck, and the teams. Account
+  // progression comes last: it isn't part of the bingo.
   const stats: Stat[] = [
     {
       title: "Total GP earned",
@@ -311,23 +312,17 @@ export function BingoStats({
       })),
     },
     {
-      title: "Most clogs",
-      entries: byClogs.map((p) => ({
-        ...player(p.name, p.team),
-        score: count(p.list.length, "new slot"),
-        renderMore: () =>
-          [...p.list]
-            .sort((a, b) => b.at.localeCompare(a.at))
-            .map((clog) => (
-              <ClogRow
-                key={clog.itemId}
-                clog={clog}
-                itemName={itemName(clog.itemId)}
-                proofUrl={clogProof(clog)}
-                onOpenLightbox={onOpenLightbox}
-              />
-            )),
-      })),
+      // Empty: no competition for this bingo on WOM, or no bosses.
+      title: "Estimated hours bossed",
+      entries: hours.flatMap((p) => {
+        const team = teamByPlayer.get(rsnKey(p.name));
+        if (!team) return [];
+        return {
+          ...player(p.name, team),
+          score: `${p.hours.toFixed(1)} hours`,
+          renderMore: () => p.bosses.map(hourRow),
+        };
+      }),
     },
     {
       title: "Luckiest player",
@@ -352,19 +347,6 @@ export function BingoStats({
         })),
     },
     {
-      // Empty: no competition for this bingo on WOM, or no bosses.
-      title: "Estimated hours bossed",
-      entries: hours.flatMap((p) => {
-        const team = teamByPlayer.get(rsnKey(p.name));
-        if (!team) return [];
-        return {
-          ...player(p.name, team),
-          score: `${p.hours.toFixed(1)} hours`,
-          renderMore: () => p.bosses.map(hourRow),
-        };
-      }),
-    },
-    {
       title: "Total team GP earned",
       showLabel: "Show all teams",
       entries: byWorth(
@@ -378,6 +360,25 @@ export function BingoStats({
       title: "Luckiest team",
       showLabel: "Show luckiest to unluckiest",
       entries: luck.teams.map((t) => ({ ...teamEntry(t.team), ...luckOf(t) })),
+    },
+    {
+      title: "Account progression",
+      entries: byClogs.map((p) => ({
+        ...player(p.name, p.team),
+        score: count(p.list.length, "new collection log"),
+        renderMore: () =>
+          [...p.list]
+            .sort((a, b) => b.at.localeCompare(a.at))
+            .map((clog) => (
+              <ClogRow
+                key={clog.itemId}
+                clog={clog}
+                itemName={itemName(clog.itemId)}
+                proofUrl={clogProof(clog)}
+                onOpenLightbox={onOpenLightbox}
+              />
+            )),
+      })),
     },
   ].filter((stat) => stat.entries.length > 0);
 

@@ -1,8 +1,6 @@
 import type { ItemRequirementsStatus } from "../../services/board";
 
-/** Counts for the tile, but isn't on its list, like a gold ring for a DT2 tile.
- * Stored as no item. */
-export const OTHER_ITEM = 0;
+/** For approvals from before an item had to be picked. */
 export const OTHER_ITEM_NAME = "Other item";
 /** The mystery box, a box with a question mark. */
 export const OTHER_ITEM_ICON_ID = 6199;
@@ -27,28 +25,15 @@ export function buildItemOptions(
     itemIds: number[];
     /** The items that can't be used again: what the team already has approved. */
     usedUpItemIds: number[];
-    /** Each item counts once, so it has to be one of the list. */
-    mustBeListed: boolean;
   },
   itemName: (itemId: number) => string,
 ): ItemOption[] {
   if (!tile.itemRequirementsStatus) {
-    const options = tile.itemIds.map((itemId) => {
+    return tile.itemIds.map((itemId) => {
       const name = itemName(itemId);
       const full = tile.usedUpItemIds.includes(itemId);
       return { itemId, name, label: full ? `${name} (already have it)` : name, full };
     });
-    // With a single item there is nothing to choose.
-    if (tile.mustBeListed || options.length < 2) return options;
-    return [
-      ...options,
-      {
-        itemId: OTHER_ITEM,
-        name: OTHER_ITEM_NAME,
-        label: OTHER_ITEM_NAME,
-        full: false,
-      },
-    ];
   }
 
   const rows = tile.itemRequirementsStatus.perItem;

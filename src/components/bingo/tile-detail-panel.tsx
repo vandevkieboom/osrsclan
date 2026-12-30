@@ -243,7 +243,6 @@ export function TileDetailPanel({
           itemRequirementsStatus: tile.itemRequirementsStatus,
           itemIds: tile.itemIds,
           usedUpItemIds: tile.approvedItemIds ?? [],
-          mustBeListed: !!tile.approvedItemIds,
         },
         itemName,
       )

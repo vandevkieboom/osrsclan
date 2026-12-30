@@ -24,13 +24,14 @@ export const NORMAL_RUN: Record<string, Record<string, number>> = {
     theatre_of_blood: 1 / 9.1 / 3,
     theatre_of_blood_hard_mode: 1 / 7.7 / 3,
   },
-  // Raid level 300 for expert. The same run at level 200 for the rest.
+  // Raid level 300 for expert. The same run at level 200 for the rest. The guide
+  // is for one person; with three there's 2.8 times the health to share.
   "Tombs of Amascut": {
-    tombs_of_amascut: 1 / 32.5,
-    tombs_of_amascut_expert: 1 / 22.5,
+    tombs_of_amascut: ((1 / 32.5) * 2.8) / 3,
+    tombs_of_amascut_expert: ((1 / 22.5) * 2.8) / 3,
   },
-  // Two people, no deaths.
-  "Fractured Archive": { the_fractured_archive: 1 / 17 / 2 },
+  // Three people, no deaths.
+  "Fractured Archive": { the_fractured_archive: 1 / 12.5 / 3 },
   // Five people.
   Nex: { nex: 1 / 5 },
   "The Nightmare": { nightmare: 1 / 5 },
@@ -74,6 +75,11 @@ export const PER_ITEM = new Map<number, number>(
     [13274, 13275, 13276], // the abyssal bludgeon
   ].flatMap((ids) => ids.map((id): [number, number] => [id, 1 / ids.length])),
 );
+
+/** Counts for a tile, but the Wiki has no rate for it. */
+export const NO_KNOWN_RATE = new Set([
+  1635, // Gold ring, from the Desert Treasure II bosses
+]);
 
 /** The hiscores count these, but a kill says nothing about the chance: it
  * depends on how far you got, your points or your share. */

@@ -6,7 +6,8 @@
 // so the same kills would be worth fewer hours (Zilyana: half). Everyone gets
 // the ironman rates instead.
 
-import { keep, readKept } from "./kept-cache.js";
+import { randomUUID } from "node:crypto";
+import { keep, readKept, type Kept } from "./kept-cache.js";
 
 interface Competition {
   id: number;
@@ -116,8 +117,9 @@ const NEXT_UPDATE_MS = DAY_MS;
 
 /** Moments are rounded down to this, on the site too (bingo-luck.ts). */
 export const MOMENT_MS = 10 * 60 * 1000;
-/** Two questions per moment, and WOM takes 100 a minute. */
-const PACE_MS = 1_500;
+/** Two questions per moment, and WOM takes 100 a minute from the whole site:
+ * this leaves half of that for the hiscores and the plugin. */
+const PACE_MS = 2_500;
 
 /** While its next update can still come in, a moment is looked up again after
  * this long. */
@@ -128,14 +130,51 @@ const MAX_RECHECKS = 3;
 const isSettled = (moment: number, at: number) =>
   at > moment + MOMENT_MS + NEXT_UPDATE_MS;
 
-async function inPace<T>(list: T[], ask: (item: T) => Promise<void>) {
-  for (const [i, item] of list.entries()) {
-    const askedAt = Date.now();
-    await ask(item);
-    if (i < list.length - 1) {
-      const wait = askedAt + PACE_MS - Date.now();
-      await new Promise((resolve) => setTimeout(resolve, Math.max(0, wait)));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Who is asking WOM right now. Visitors who come at the same time need the
+ * same moments, and together they'd go over WOM's limit. */
+const TURN_KEY = "asking-wom";
+/** Longer without a sign of life: that one was cut off. */
+const TURN_MS = 30_000;
+const TURN_CHECK_MS = 2_000;
+const MAX_TURN_CHECKS = 40;
+
+async function isMyTurn(me: string): Promise<boolean> {
+  const turn = await readKept<string | null>(TURN_KEY);
+  const isTaken = turn?.value && Date.now() - turn.at < TURN_MS;
+  if (isTaken && turn.value !== me) return false;
+  await keep(TURN_KEY, me);
+  if (isTaken) return true;
+  // Somebody else may have taken it in the same instant.
+  await sleep(200);
+  const now = await readKept<string | null>(TURN_KEY);
+  return !now || now.value === me;
+}
+
+/** Asks WOM one by one, and never together with another visitor. `ask` returns
+ * whether it needed WOM. */
+async function inTurn<T>(
+  list: T[],
+  maxChecks: number,
+  ask: (item: T) => Promise<boolean>,
+) {
+  if (list.length === 0) return;
+  const me = randomUUID();
+  try {
+    for (const item of list) {
+      for (let checks = 1; !(await isMyTurn(me)); checks++) {
+        if (checks >= maxChecks) throw new Error("Others are asking WOM");
+        await sleep(TURN_CHECK_MS);
+      }
+      const askedAt = Date.now();
+      if (await ask(item)) {
+        await sleep(Math.max(0, askedAt + PACE_MS - Date.now()));
+      }
     }
+  } finally {
+    const turn = await readKept<string | null>(TURN_KEY);
+    if (turn?.value === me) await keep(TURN_KEY, null);
   }
 }
 
@@ -143,6 +182,9 @@ async function inPace<T>(list: T[], ask: (item: T) => Promise<void>) {
 export interface KillsQuestion {
   moment: number;
   metrics: string[];
+  /** Whatever is known will do. For pages from before 29 December 2026, which
+   * ask about every boss of all their moments together. */
+  isLoose?: boolean;
 }
 
 interface KeptKills {
@@ -167,10 +209,20 @@ export async function loadKillsAround(
   if (!competition) return null;
   const start = Date.parse(competition.startsAt);
   const killsKey = (moment: number) => `kills:${start}:${moment}`;
+  const startedAt = Date.now();
+  const hasAll = ({ value }: Kept<KeptKills>, metrics: string[]) =>
+    metrics.every((m) => value.metrics.includes(m));
   const known = new Map<number, KillsAround>();
   let isFinal = true;
   let players: Promise<Set<number>> | null = null;
   const lookUp = async ({ moment, metrics }: KillsQuestion) => {
+    // Another visitor may have asked while this one waited for its turn.
+    const kept = await readKept<KeptKills>(killsKey(moment));
+    if (kept && kept.at >= startedAt && hasAll(kept, metrics)) {
+      isFinal &&= isSettled(moment, kept.at);
+      known.set(moment, kept.value.kills);
+      return false;
+    }
     isFinal &&= isSettled(moment, Date.now());
     players ??= participantIds(opts, competition.id);
     const kills = await killsAroundMoment(
@@ -181,27 +233,28 @@ export async function loadKillsAround(
     );
     known.set(moment, kills);
     await keep<KeptKills>(killsKey(moment), { metrics, kills });
+    return true;
   };
 
   const missing: KillsQuestion[] = [];
   const due: (KillsQuestion & { at: number })[] = [];
   await Promise.all(
-    questions.map(async ({ moment, metrics }) => {
+    questions.map(async ({ moment, metrics, isLoose }) => {
       const kept = await readKept<KeptKills>(killsKey(moment));
-      const all = [...new Set([...(kept?.value.metrics ?? []), ...metrics])];
-      if (!kept || all.length > kept.value.metrics.length) {
-        missing.push({ moment, metrics: all });
+      if (!kept || (!isLoose && !hasAll(kept, metrics))) {
+        const all = new Set([...(kept?.value.metrics ?? []), ...metrics]);
+        missing.push({ moment, metrics: [...all] });
         return;
       }
       known.set(moment, kept.value.kills);
       if (isSettled(moment, kept.at)) return;
       isFinal = false;
       if (Date.now() > kept.at + RECHECK_MS) {
-        due.push({ moment, metrics: all, at: kept.at });
+        due.push({ moment, metrics: kept.value.metrics, at: kept.at });
       }
     }),
   );
-  await inPace(missing, lookUp);
+  await inTurn(missing, MAX_TURN_CHECKS, lookUp);
 
   const oldest = due.sort((a, b) => a.at - b.at).slice(0, MAX_RECHECKS);
   return {
@@ -212,7 +265,8 @@ export async function loadKillsAround(
       ]),
     ),
     isFinal,
-    recheck: oldest.length > 0 ? () => inPace(oldest, lookUp) : null,
+    // Not in a hurry: when somebody else is asking, the next visitor does it.
+    recheck: oldest.length > 0 ? () => inTurn(oldest, 1, lookUp) : null,
   };
 }
 
