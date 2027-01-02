@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { METRIC_GROUPS } from "../../services/wom";
 import { SearchIcon } from "./search-icon";
-import { getMetricOption, getRowIcon } from "./hiscores-helpers";
+import { getMetricName, getMetricOption, getRowIcon } from "./hiscores-helpers";
 
 type MetricSelectProps = {
   value: string;
@@ -55,16 +55,8 @@ export function MetricSelect({ value, onChange }: MetricSelectProps) {
           alt=""
           className="ms-trigger-icon"
         />
-        <span className="ms-trigger-label">
-          {current?.label ?? "Select metric"}
-        </span>
-        <span className="ms-trigger-arrow" aria-hidden="true">
-          <img
-            src="/dropdown-arrow.svg"
-            alt=""
-            className="dropdown-arrow-icon"
-          />
-        </span>
+        <span className="ms-trigger-label">{getMetricName(value)}</span>
+        <span className="arrow" aria-hidden="true" />
       </summary>
       <div className="ms-panel" role="listbox">
         <div className="ms-search-wrap">
@@ -111,7 +103,7 @@ export function MetricSelect({ value, onChange }: MetricSelectProps) {
                       alt=""
                       className="ms-item-icon"
                     />
-                    <span>{m.label}</span>
+                    <span>{getMetricName(m.value)}</span>
                   </button>
                 ))}
               </div>

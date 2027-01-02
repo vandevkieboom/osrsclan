@@ -20,12 +20,9 @@
 
 .tier-pool {
   -webkit-tap-highlight-color: transparent;
-  border: 2px dashed #6a2a2a;
-  background: #181010cc
-    url("https://oldschool.runescape.wiki/images/Corrupted_Gauntlet_tile.png")
-    repeat;
-  background-size: 120px 120px;
-  border-radius: 4px;
+  border: 1px dashed #3a2224;
+  background: #120809;
+  border-radius: 8px;
   padding: 1rem;
   margin-bottom: 1.2rem;
   position: relative;
@@ -59,14 +56,10 @@
 
 .tier-box {
   -webkit-tap-highlight-color: transparent;
-  border: 2px solid #3a1818;
-  background: #181010cc
-    url("https://oldschool.runescape.wiki/images/Corrupted_Gauntlet_tile.png")
-    repeat;
-  background-size: 120px 120px;
-  border-radius: 4px;
+  border: 1px solid #2a1315;
+  background: #120809;
+  border-radius: 8px;
   padding: 0.9rem 1rem;
-  box-shadow: 0 0 0 2px #3a1818 inset;
   transition:
     border-color 0.15s,
     box-shadow 0.15s;
@@ -76,7 +69,6 @@
 .tier-feedback-page.is-placing .tier-box:hover {
   border-color: var(--rank-color, #b02a2a);
   box-shadow:
-    0 0 0 2px #3a1818 inset,
     0 0 14px var(--rank-color, #b02a2a);
 }
 
@@ -90,10 +82,9 @@
 .tier-box-count {
   margin-left: auto;
   font-size: 0.7rem;
-  color: #a88080;
-  font-family: "Roboto", Arial, Helvetica, sans-serif;
-  background: #1a0a0a;
-  border: 1px solid #3a1818;
+  color: #8f7a78;
+  background: #0c0607;
+  border: 1px solid #3a2224;
   border-radius: 999px;
   padding: 0.1rem 0.55rem;
 }
@@ -101,7 +92,7 @@
 .tier-box-exclude {
   margin-bottom: 0.3rem;
   border-style: dashed;
-  border-color: #5a4a4a;
+  border-color: #3a2224;
   --rank-color: #8a7070;
 }
 

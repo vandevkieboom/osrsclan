@@ -197,7 +197,7 @@ function SubmissionRow({
       </button>
       <button
         type="button"
-        className="bingo-admin-reject"
+        className="admin-btn-danger"
         disabled={isSaving}
         onClick={() => {
           if (!isFixingApproval) {
@@ -363,7 +363,7 @@ function ApprovedRow({
       )}
       <button
         type="button"
-        className="bingo-admin-reject"
+        className="admin-btn-danger"
         disabled={isSaving}
         onClick={undo}
       >

@@ -1,0 +1,251 @@
+/* One look for every button, tab and field on the site. Imported first, so a
+   page's own file only holds what is really different there, like a width. */
+
+/* Buttons and tabs */
+
+.event-tab-btn,
+.rankings-view-tab,
+.bingo-tab,
+.tracker-btn,
+.admin-btn-primary,
+.admin-btn-ghost,
+.admin-btn-danger,
+.bingo-admin-approve,
+.site-header-discord,
+.site-header-login {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 38px;
+  padding: 0 18px;
+  background: none;
+  border: 1px solid #3a2224;
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-family: "Manrope", Arial, Helvetica, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.18s,
+    color 0.18s,
+    border-color 0.18s;
+}
+
+.event-tab-btn:hover,
+.rankings-view-tab:hover,
+.bingo-tab:hover,
+.tracker-btn:hover,
+.admin-btn-ghost:hover,
+.site-header-discord:hover,
+.site-header-login:hover {
+  border-color: #a3241a;
+}
+
+.event-tab-btn.active,
+.rankings-view-tab.active,
+.bingo-tab.active,
+.admin-btn-primary {
+  background: #a3241a;
+  border-color: #a3241a;
+  color: #fff;
+}
+
+.event-tab-btn.active:hover,
+.rankings-view-tab.active:hover,
+.bingo-tab.active:hover,
+.admin-btn-primary:hover {
+  background: #c22e21;
+  border-color: #c22e21;
+}
+
+.admin-btn-danger {
+  border-color: #a3241a;
+  color: #e8574a;
+}
+
+.admin-btn-danger:hover {
+  border-color: #e8574a;
+}
+
+/* A filter that is switched on */
+.tracker-btn {
+  gap: 8px;
+}
+
+.tracker-btn.active {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.bingo-admin-approve {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+
+.bingo-tab:disabled,
+.tracker-btn:disabled,
+.admin-btn-primary:disabled,
+.admin-btn-ghost:disabled,
+.admin-btn-danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Not see-through like the others: that would fade its tooltip as well. */
+.bingo-admin-approve:disabled {
+  background: #262021;
+  border-color: #262021;
+  color: #8f7a78;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .event-tab-btn,
+  .rankings-view-tab,
+  .bingo-tab,
+  .tracker-btn,
+  .admin-btn-primary,
+  .admin-btn-ghost,
+  .admin-btn-danger,
+  .bingo-admin-approve,
+  .site-header-discord,
+  .site-header-login {
+    padding: 0 12px;
+  }
+}
+
+/* Square ones with only an icon: close, edit and the red remove */
+.wc-close,
+.admin-btn-remove {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: 1px solid #3a2224;
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-family: "Manrope", Arial, Helvetica, sans-serif;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.18s;
+}
+
+.wc-close:hover {
+  border-color: #a3241a;
+}
+
+.admin-btn-remove {
+  border-color: #a3241a;
+  color: #e8574a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.admin-btn-remove:hover {
+  border-color: #e8574a;
+}
+
+/* Fields */
+
+.admin-input,
+.admin-select,
+.ms-trigger,
+.ms-search,
+.player-search-input,
+.profile-lookup-input,
+.profile-search-input,
+.wc-search {
+  box-sizing: border-box;
+  min-height: 38px;
+  padding: 0.5rem 0.75rem;
+  background: #0c0607;
+  border: 1px solid #3a2224;
+  border-radius: 4px;
+  outline: none;
+  color: var(--text-primary);
+  font-family: "Manrope", Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  transition: border-color 0.18s;
+}
+
+.admin-input::placeholder,
+.ms-search::placeholder,
+.player-search-input::placeholder,
+.profile-lookup-input::placeholder,
+.profile-search-input::placeholder,
+.wc-search::placeholder {
+  color: #8f7a78;
+}
+
+.admin-input:focus,
+.admin-select:focus,
+.ms-trigger:hover,
+.ms-trigger:focus-visible,
+.ms-wrap[open] .ms-trigger,
+.ms-search:focus,
+.player-search-input:focus,
+.profile-lookup-input:focus,
+.profile-search-input:focus,
+.wc-search:focus {
+  border-color: #e8574a;
+}
+
+/* Room for the magnifying glass */
+.admin-member-search,
+.ms-search,
+.player-search-input {
+  padding-left: 30px;
+}
+
+/* The one arrow of the whole site. It points down, or up when open. */
+.arrow,
+.bingo-admin-recent > summary::after,
+.bingo-stat-toggle::after,
+.bingo-stat-row::after {
+  content: "";
+  display: inline-block;
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  background: url("/arrow.svg") no-repeat center / contain;
+  transition: transform 0.15s ease;
+}
+
+.arrow--open,
+[open] > summary .arrow,
+.bingo-admin-recent[open] > summary::after,
+.bingo-stats [aria-expanded="true"] .bingo-stat-toggle::after,
+.bingo-stat-row[aria-expanded="true"]::after {
+  transform: rotate(180deg);
+}
+
+.arrow--left {
+  transform: rotate(90deg);
+}
+
+.arrow--right {
+  transform: rotate(-90deg);
+}
+
+.admin-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 1.75rem;
+  background: #0c0607 url("/arrow.svg") no-repeat right 0.75rem center / 12px
+    12px;
+  cursor: pointer;
+}

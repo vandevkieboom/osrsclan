@@ -1,16 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { DonorPodium } from "../components/donor-podium";
 import { Hero } from "../components/hero";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { fetchDonors, type Donor } from "../services/board";
 import { WOM_GROUP_ID } from "../constants";
-
-const TROPHY_ICONS = [
-  "/trophy.png",
-  "/trophy-silver.png",
-  "/trophy-bronze.png",
-];
 
 const WOM_BASE = "https://api.wiseoldman.net/v2";
 
@@ -189,30 +184,7 @@ export function HomePage() {
         {donors.length > 0 && (
           <>
             <h2 className="home-section-title">Top donators</h2>
-            <div className="home-donors-grid">
-              {donors.map((donor, i) => (
-                <div
-                  key={donor.name}
-                  className={`home-donor-card${i < 3 ? ` home-donor-card--rank${i + 1}` : ""}`}
-                >
-                  <div className="home-donor-rank">
-                    {TROPHY_ICONS[i] ? (
-                      <img
-                        src={TROPHY_ICONS[i]}
-                        alt={`Rank ${i + 1}`}
-                        className="home-donor-trophy-icon"
-                      />
-                    ) : (
-                      <span className="home-donor-rank-num">#{i + 1}</span>
-                    )}
-                  </div>
-                  <div className="home-donor-name">{donor.name}</div>
-                  <div className="home-donor-amount">
-                    {donor.donatedGp.toLocaleString()} GP
-                  </div>
-                </div>
-              ))}
-            </div>
+            <DonorPodium donors={donors} />
           </>
         )}
 
@@ -274,7 +246,7 @@ export function HomePage() {
               Free Old School Runescape Bonds
             </span>
           </div>
-          <span className="home-discord-arrow">→</span>
+          <span className="arrow arrow--right" aria-hidden="true" />
         </a>
       </div>
 

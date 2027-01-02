@@ -352,7 +352,7 @@ export const ClanRankings = () => {
                   />
                   <button
                     type="button"
-                    className="tracker-btn profile-lookup-btn"
+                    className="admin-btn-primary"
                     onClick={() => loadProfile()}
                     disabled={profileLoading || !username.trim()}
                   >

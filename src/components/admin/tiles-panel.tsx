@@ -253,7 +253,8 @@ function ItemRequirementRowsEditor({
           />
           <button
             type="button"
-            className="admin-btn-danger"
+            className="admin-btn-remove"
+            aria-label="Remove item"
             // Clicking this normally blurs whatever field you were just
             // typing in first - for an existing (already-saved) tile, that
             // stray blur fires its own premature save with the row list as
@@ -631,7 +632,8 @@ function TileRow({
         <div className="admin-tile-row-count">× {tile.requiredCount}</div>
         <button
           type="button"
-          className="admin-btn-danger admin-tile-row-delete"
+          className="admin-btn-remove"
+          aria-label={`Delete ${tile.name}`}
           onClick={(e) => {
             e.stopPropagation();
             onDelete();
@@ -639,7 +641,10 @@ function TileRow({
         >
           ✕
         </button>
-        <div className="admin-tile-row-chevron">{expanded ? "▲" : "▼"}</div>
+        <span
+          className={`arrow${expanded ? " arrow--open" : ""}`}
+          aria-hidden="true"
+        />
       </div>
       {expanded && (
         <div className="admin-tile-row-body">
@@ -914,7 +919,7 @@ export function TilesPanel() {
       {addingPosition === null && firstEmptyPosition !== undefined && (
         <button
           type="button"
-          className="admin-tile-list-add"
+          className="admin-btn-primary"
           onClick={() => setAddingPosition(firstEmptyPosition)}
           disabled={filling}
         >

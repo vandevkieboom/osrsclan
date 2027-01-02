@@ -81,7 +81,7 @@ const CANDIDATE_ITEMS: Item[] = [
   },
   {
     name: "Blue Moon Armour Set",
-    img: "https://oldschool.runescape.wiki/images/Blue_moon_helm_detail.png",
+    img: "https://oldschool.runescape.wiki/images/Blue_Moon_helm_detail.png",
     alt: "Blue Moon Helm",
   },
   {
@@ -101,7 +101,7 @@ const CANDIDATE_ITEMS: Item[] = [
   },
   {
     name: "Tonalztics of Ralos",
-    img: "https://oldschool.runescape.wiki/images/Tonalztics_of_ralos_detail.png",
+    img: "https://oldschool.runescape.wiki/images/Tonalztics_of_ralos_v1_detail.png",
     alt: "Tonalztics of Ralos",
   },
   {
@@ -395,7 +395,6 @@ export function TierFeedbackPage() {
       >
         <div className="page-head">
           <div className="page-eyebrow">
-            <span className="page-eyebrow-line" />
             Your opinion
           </div>
           <h1 className="page-title">Rank Feedback</h1>
@@ -428,10 +427,10 @@ export function TierFeedbackPage() {
         >
           <div className="tier-box-header">
             <span className="rank-name rank-name-exclude">
-              Shouldn't Be Included
+              Where to include these items
             </span>
             <span className="tier-box-count">
-              {(itemsByZone.get(EXCLUDE_ZONE) ?? []).length}
+              {(itemsByZone.get(POOL_ZONE) ?? []).length}
             </span>
           </div>
           <div className="tier-items">
@@ -450,7 +449,7 @@ export function TierFeedbackPage() {
           >
             <div className="tier-box-header">
               <span className="rank-name rank-name-exclude">
-                Where to include these items
+                Shouldn't Be Included
               </span>
               <span className="tier-box-count">
                 {(itemsByZone.get(EXCLUDE_ZONE) ?? []).length}

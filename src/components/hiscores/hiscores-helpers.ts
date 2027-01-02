@@ -22,9 +22,13 @@ export function getTypeIcon(type: string): string | null {
   return null;
 }
 
+/** A dash for nothing: zero, or not on the official hiscores. */
 export function formatNumber(n: number | undefined): string {
-  if (n === undefined || n < 0) return "—";
-  return n.toLocaleString();
+  return n === undefined || n <= 0 ? "—" : Math.round(n).toLocaleString();
+}
+
+export function formatGain(n: number): string {
+  return Math.round(n) > 0 ? `+${formatNumber(n)}` : "—";
 }
 
 export function getTrophyIcon(clanRank: number): string | null {
@@ -40,6 +44,22 @@ export function getMetricOption(value: string): MetricOption | undefined {
     if (found) return found;
   }
   return undefined;
+}
+
+// The full names are too long for the menus.
+const SHORT_NAMES: Record<string, string> = {
+  theatre_of_blood_hard_mode: "ToB Hard Mode",
+  tombs_of_amascut_expert: "ToA Expert Mode",
+  ehp: "EHP",
+  ehb: "EHB",
+};
+
+export function getMetricName(metric: string): string {
+  return SHORT_NAMES[metric] ?? getMetricOption(metric)?.label ?? metric;
+}
+
+export function getMetricIcon(metric: string): string {
+  return getRowIcon(metric, getMetricOption(metric)?.dataType ?? "skill");
 }
 
 // OSRS wiki icon filenames that don't follow the `${Metric}_icon.png`
@@ -61,15 +81,7 @@ export function getRowIcon(metric: string, dataType: string): string {
     : getWomMetricIcon(metric);
 }
 
-export function getPrimaryCol(
-  entry: WomHiscoresEntry,
-  dataType: string,
-): string {
-  const d = entry.data;
-  if (dataType === "skill") return formatNumber(d.level);
-  if (dataType === "boss") return formatNumber(d.kills);
-  if (dataType === "activity") return formatNumber(d.score);
-  if (dataType === "computed")
-    return d.value !== undefined ? d.value.toFixed(1) : "—";
-  return "—";
+/** What the members are ranked by. */
+export function getMetricValue({ data }: WomHiscoresEntry): number {
+  return data.experience ?? data.kills ?? data.score ?? data.value ?? 0;
 }

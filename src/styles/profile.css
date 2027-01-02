@@ -2,25 +2,20 @@
    Profile page
    ===================== */
 
+.profile-top {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
 .profile-search {
   display: flex;
   gap: 0.5rem;
 }
 
 .profile-search-input {
-  background: #120809;
-  border: 1px solid #3a2224;
-  color: var(--text-primary);
-  padding: 9px 12px;
-  font-family: "Manrope", Arial, Helvetica, sans-serif;
-  font-size: 12px;
-  border-radius: 4px;
   width: 210px;
-}
-
-.profile-search-input:focus {
-  outline: none;
-  border-color: #e8574a;
 }
 
 .profile-state-card {
@@ -54,120 +49,450 @@
   margin-bottom: 1rem;
 }
 
-.profile-header-card {
-  display: flex;
-  justify-content: space-between;
+/* The player: name, rank and numbers on the left, character on the right */
+.profile-banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 440px;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 1rem;
-  border: 1px solid #2a1315;
-  border-top: 3px solid #3a2224;
-  background: #120809;
+  height: 440px;
+  overflow: hidden;
   border-radius: 8px;
-  padding: 1.6rem 1.85rem;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.25rem;
+  background:
+    radial-gradient(
+      ellipse 46% 78% at 80% 52%,
+      color-mix(in srgb, var(--rank-light) 34%, transparent),
+      transparent
+    ),
+    linear-gradient(
+      90deg,
+      #120809,
+      color-mix(in srgb, var(--rank-light) 9%, #120809)
+    );
+  border: 1px solid #2a1315;
 }
 
-.profile-header-main {
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
-}
-
-.profile-avatar {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background: #241d1d;
-  border: 2px solid #3a2224;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: "MedievalSharp", Arial, Helvetica, sans-serif;
-  font-size: 26px;
-  flex-shrink: 0;
-  object-fit: cover;
-}
-
-.profile-name-row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
+.profile-banner-text {
+  position: relative;
+  z-index: 1;
+  padding-left: 2.75rem;
 }
 
 .profile-display-name {
   font-family: "MedievalSharp", Arial, Helvetica, sans-serif;
-  font-size: 28px;
+  font-weight: 400;
+  font-size: 50px;
+  line-height: 1.1;
   color: var(--text-heading);
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .profile-rank-row {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin-top: 0.875rem;
+}
+
+.profile-rank-name,
+.profile-trophy-count {
+  display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-}
-
-.profile-rank-icon {
-  width: 16px;
-  height: 16px;
-}
-
-.profile-rank-name {
-  font-size: 12.5px;
+  gap: 0.55rem;
+  font-size: 14.5px;
   font-weight: 700;
 }
 
-.profile-share-btn {
-  white-space: nowrap;
+.profile-trophy-count {
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 13.5px;
+  color: #eccb7d;
+  cursor: pointer;
 }
 
-.profile-stat-chips {
+.profile-trophy-count:hover {
+  color: var(--text-heading);
+}
+
+.profile-rank-row img {
+  width: 19px;
+  height: 19px;
+  object-fit: contain;
+}
+
+.profile-stats {
   display: flex;
-  gap: 0.75rem;
-  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+  gap: 1.25rem 2.25rem;
+  margin-top: 2.375rem;
 }
 
-.profile-stat-chip {
-  flex: 1;
-  border: 1px solid #2a1315;
-  background: #120809;
-  border-radius: 8px;
-  padding: 1rem 1.1rem;
+.profile-stat {
+  display: grid;
+  grid-template-columns: 30px auto;
+  column-gap: 0.8rem;
+  align-items: center;
+}
+
+.profile-stat img {
+  grid-row: 1 / 3;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
 }
 
 .profile-stat-value {
   font-family: "MedievalSharp", Arial, Helvetica, sans-serif;
-  font-size: 22px;
-  color: var(--text-primary);
+  font-size: 1.625rem;
+  line-height: 1.1;
+  color: #f0e8e6;
+  font-variant-numeric: tabular-nums;
 }
 
-.profile-stat-value-row {
+.profile-stat-label {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #c9b8b6;
+  margin-top: 0.375rem;
+}
+
+.profile-character {
+  position: relative;
+  height: 100%;
+}
+
+/* Wider than its column: a weapon may stick out over the empty middle. */
+.profile-character canvas {
+  position: absolute;
+  top: 0;
+  left: -100px;
+  width: 640px;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.7));
+  animation: profile-fade-in 0.35s ease-out;
+}
+
+@keyframes profile-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Skills, raids and bosses next to each other */
+.profile-lists {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.profile-panel {
+  background: #120809;
+  border-radius: 8px;
+  padding: 1.375rem 1.5rem 1rem;
+  min-height: 412px;
+  container-type: inline-size;
+  border: 1px solid #2a1315;
+}
+
+.profile-panel h2 {
+  font-family: "MedievalSharp", Arial, Helvetica, sans-serif;
+  font-weight: 400;
+  font-size: 18px;
+  color: var(--text-primary);
+  margin: 0 0 0.625rem;
+}
+
+.profile-skills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.profile-skill {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.35rem;
+  gap: 0.8rem;
+  height: 41px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #c9b8b6;
+  font-variant-numeric: tabular-nums;
 }
 
-.profile-stat-icon {
-  width: 20px;
-  height: 20px;
+.profile-skill:nth-child(n + 4) {
+  border-top: 1px solid #1e1213;
+}
+
+.profile-skill--max {
+  color: #e3b95a;
+}
+
+.profile-skill img,
+.profile-row img {
+  width: 22px;
+  height: 22px;
   object-fit: contain;
   flex-shrink: 0;
 }
 
-.profile-stat-label {
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  box-sizing: border-box;
+  min-height: 41px;
+  padding: 0.3rem 0;
+  line-height: 1.3;
+  font-size: 13.5px;
+  color: #c9b8b6;
+}
+
+.profile-row + .profile-row {
+  border-top: 1px solid #1e1213;
+}
+
+.profile-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-row b {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-row-date {
+  font-size: 12px;
+  color: #9a8683;
+  white-space: nowrap;
+}
+
+/* Shows as many rows as there are rows of skills; the rest scrolls. The
+   scrollbar sits in the panel's padding, so the numbers stay in line. */
+.profile-rows {
+  max-height: 328px;
+  margin-right: -1.125rem;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.profile-rows .profile-row {
+  width: 100cqw;
+}
+
+/* The bottom fades for as long as there is more to see. Not a mask on the list:
+   that would fade the scrollbar too. */
+.profile-rows::after {
+  content: "";
+  display: block;
+  position: sticky;
+  bottom: 0;
+  width: 100cqw;
+  height: 56px;
+  margin-top: -56px;
+  background: linear-gradient(transparent, #120809);
+  opacity: 0;
+  pointer-events: none;
+}
+
+@supports (animation-timeline: scroll()) {
+  .profile-rows::after {
+    animation: profile-rows-fade linear both;
+    animation-timeline: scroll();
+  }
+
+  @keyframes profile-rows-fade {
+    from,
+    97% {
+      opacity: 1;
+    }
+
+    to {
+      opacity: 0;
+    }
+  }
+}
+
+.profile-empty {
+  font-size: 12.5px;
   color: #8f7a78;
+  padding: 0.5rem 0;
 }
 
-.profile-columns {
+.profile-trophy-form {
   display: grid;
-  grid-template-columns: 1fr 380px;
-  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr) 100px auto;
+  gap: 0.5rem;
+  padding: 0.875rem 1.25rem 1.25rem;
+  border-top: 1px solid #2a1315;
 }
 
+/* Looks like the "What counts?" panel, but only as tall as it needs to be. */
+.trophy-dialog {
+  width: 520px;
+  max-width: 92vw;
+  max-height: 80vh;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid #2a1315;
+  border-radius: 8px;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 50%);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.trophy-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.trophy-dialog,
+.trophy-dialog::backdrop {
+  animation: profile-fade-in 0.2s ease-out;
+}
+
+.trophy-dialog-content {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  max-height: 80vh;
+}
+
+.trophy-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1.25rem 1.25rem 0.875rem;
+  border-bottom: 1px solid #2a1315;
+}
+
+.trophy-dialog-head .wc-title {
+  flex: 1;
+}
+
+.trophy-dialog-head .wc-close {
+  place-items: center;
+}
+
+.trophy-dialog-head svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.trophy-dialog-list {
+  flex: 1;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 0 1.25rem 0.5rem;
+}
+
+/* Measured from the whole pop-up, so a scrollbar doesn't push the rows out of
+   line with the buttons above. */
+.trophy-dialog-list .profile-row {
+  width: calc(100cqw - 2.5rem);
+}
+
+/* The newest win: a big cup in front of slowly turning rays of light. */
+.trophy-dialog-list .profile-row:first-child {
+  position: relative;
+  flex-direction: column;
+  gap: 0;
+  width: 100cqw;
+  margin: 0 -1.25rem;
+  padding: 2.25rem 1.25rem;
+  overflow: hidden;
+  text-align: center;
+  background: radial-gradient(
+    ellipse 60% 70% at 50% 38%,
+    rgb(227 185 90 / 26%),
+    transparent
+  );
+}
+
+/* On its own, the light runs on to the bottom edge. */
+.trophy-dialog-list .profile-row:only-child {
+  margin-bottom: -0.5rem;
+}
+
+.trophy-dialog-list .profile-row:first-child::before {
+  content: "";
+  position: absolute;
+  top: 84px;
+  left: 50%;
+  width: 620px;
+  height: 620px;
+  margin: -310px;
+  background: repeating-conic-gradient(
+    rgb(227 185 90 / 13%) 0 9deg,
+    transparent 9deg 24deg
+  );
+  mask: radial-gradient(circle, #000, transparent 48%);
+  animation: trophy-rays 60s linear infinite;
+}
+
+@keyframes trophy-rays {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trophy-dialog-list .profile-row:first-child::before {
+    animation: none;
+  }
+}
+
+.trophy-dialog-list .profile-row:first-child > * {
+  position: relative;
+}
+
+/* Six times its real size, in whole pixels. */
+.trophy-dialog-list .profile-row:first-child img {
+  width: 114px;
+  height: 96px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 8px 10px rgb(0 0 0 / 65%));
+}
+
+.trophy-dialog-list .profile-row:first-child .profile-row-name {
+  flex: none;
+  margin-top: 1.25rem;
+  font-family: "MedievalSharp", Arial, Helvetica, sans-serif;
+  font-size: 24px;
+  line-height: 1.2;
+  color: var(--text-heading);
+}
+
+.trophy-dialog-list .profile-row:first-child .profile-row-date {
+  margin-top: 0.5rem;
+  color: #c9b8b6;
+}
+
+.trophy-dialog-list .profile-row:first-child .admin-btn-remove {
+  position: absolute;
+  top: 0.75rem;
+  right: 1.25rem;
+}
+
+.trophy-dialog-list .profile-empty {
+  padding: 1rem 0 0.5rem;
+}
+
+/* Also used by the settings page */
 .profile-card {
   border: 1px solid #2a1315;
   background: #120809;
@@ -188,177 +513,72 @@
   margin-bottom: 0;
 }
 
-.profile-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 0.4rem;
-}
-
-.profile-skills-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-}
-
-.profile-skill-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  background: var(--bg);
-  border: 1px solid #241d1d;
-  border-radius: 4px;
-  padding: 7px 10px;
-}
-
-.profile-skill-icon {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-}
-
-.profile-skill-name {
-  font-size: 12px;
-  color: #c9b8b6;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.profile-skill-level {
-  font-size: 12.5px;
-  color: var(--text-primary);
-  font-weight: 700;
-}
-
-.profile-bosses-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-
-.profile-boss-row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  background: var(--bg);
-  border: 1px solid #241d1d;
-  border-radius: 4px;
-  padding: 8px 10px;
-}
-
-.profile-boss-icon {
-  width: 22px;
-  height: 22px;
-  object-fit: contain;
-  flex-shrink: 0;
-}
-
-.profile-boss-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.profile-boss-name {
-  font-size: 11.5px;
-  color: #c9b8b6;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.profile-boss-kc {
-  font-size: 11px;
-  color: var(--text-primary);
-  font-weight: 700;
-}
-
-.profile-activity-text {
-  font-size: 12.5px;
-  color: #a08c89;
-  line-height: 1.5;
-  margin-top: 0.4rem;
-}
-
-.profile-activity-text div + div {
-  margin-top: 0.2rem;
-}
-
-.profile-edit-toggle {
-  font-size: 10px;
-  padding: 0.35rem 0.7rem;
-}
-
-.profile-trophy-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
-}
-
-.profile-trophy-row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  background: var(--bg);
-  border: 1px solid #241d1d;
-  border-radius: 6px;
-  padding: 0.55rem 0.75rem;
-}
-
-.profile-trophy-icon {
-  font-size: 16px;
-}
-
-.profile-trophy-info {
-  flex: 1;
-}
-
-.profile-trophy-label {
-  font-size: 12px;
-  color: var(--text-primary);
-}
-
-.profile-trophy-date {
-  font-size: 10.5px;
-  color: #7a655f;
-  margin-top: 1px;
-}
-
-.profile-trophy-empty {
-  font-size: 12px;
-  color: #7a655f;
-  margin-bottom: 0.5rem;
-}
-
-.profile-trophy-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  border-top: 1px solid #2a1315;
-  padding-top: 0.75rem;
-  margin-top: 0.25rem;
-}
-
-.profile-trophy-form-row {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.profile-trophy-form-row .admin-input {
-  flex: 1;
-}
-
-@media (max-width: 900px) {
-  .profile-columns {
-    grid-template-columns: 1fr;
+@media (max-width: 1000px) {
+  .profile-banner {
+    grid-template-columns: minmax(0, 1fr) 300px;
   }
 
-  .profile-search-row {
-    flex-direction: column;
+  .profile-character canvas {
+    left: 0;
+    width: 100%;
+  }
+
+  .profile-lists {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-panel {
+    min-height: 0;
+  }
+}
+
+/* The character on top, the rest below it */
+@media (max-width: 640px) {
+  .profile-search,
+  .profile-search-input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .profile-banner {
+    display: flex;
+    flex-direction: column-reverse;
     align-items: stretch;
+    height: auto;
+    padding-bottom: 1.5rem;
+    background:
+      radial-gradient(
+        ellipse 80% 45% at 50% 30%,
+        color-mix(in srgb, var(--rank-light) 32%, transparent),
+        transparent
+      ),
+      #120809;
+  }
+
+  .profile-character {
+    height: 380px;
+  }
+
+  .profile-banner-text {
+    padding: 0 1.25rem;
+  }
+
+  .profile-display-name {
+    font-size: 34px;
+  }
+
+  .profile-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 0.75rem;
+    margin-top: 1.5rem;
+  }
+
+  .profile-stat-value {
+    font-size: 22px;
+  }
+
+  .profile-trophy-form {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
-

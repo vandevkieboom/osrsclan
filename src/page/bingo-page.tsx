@@ -17,6 +17,7 @@ import {
   type ReviewQueue,
 } from "../services/admin";
 import { prepareKills } from "../hooks/useBingoKills";
+import { BingoTimer } from "../components/bingo/bingo-timer";
 import { BingoStats } from "../components/bingo/bingo-stats";
 import { LatestDrops } from "../components/bingo/latest-drops";
 import { TeamCard } from "../components/bingo/team-card";
@@ -437,6 +438,7 @@ export function BingoPage() {
               )}
             </button>
           )}
+          {view === "leaderboard" && !board.hidden && <BingoTimer />}
         </div>
 
         {error && <div className="admin-error">{error}</div>}

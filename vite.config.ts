@@ -111,32 +111,29 @@ function womProxyPlugin(apiKey: string): Plugin {
             res.statusCode = 200;
             res.setHeader("Content-Type", "application/json");
             res.end(JSON.stringify({ memberships: group.memberships ?? [] }));
-          } else if (type === "event") {
-            const compsRes = await fetch(
-              `${WOM_BASE}/groups/${WOM_GROUP_ID}/competitions?limit=20`,
+          } else if (type === "events") {
+            const upstream = await fetch(
+              `${WOM_BASE}/groups/${WOM_GROUP_ID}/competitions?limit=50`,
               { headers: womHeaders },
             );
-            if (!compsRes.ok) {
-              await send(compsRes);
+            if (!upstream.ok) {
+              await send(upstream);
               return;
             }
-            const comps = (await compsRes.json()) as Array<{
-              id: number;
-              status: string;
-            }>;
-            const target =
-              comps.find((c) => c.status === "ongoing") ??
-              comps.find((c) => c.status === "upcoming") ??
-              comps[0];
-            if (!target) {
-              res.statusCode = 404;
-              res.end(JSON.stringify({ error: "No competition found." }));
-              return;
-            }
+            // Keep in sync with weeklyEventLabel in api/wom-proxy.ts.
+            const comps = (await upstream.json()) as Array<{ title: string }>;
+            res.setHeader("Content-Type", "application/json");
+            res.end(
+              JSON.stringify(
+                comps.filter((c) => /\b[a-z]otw\b/i.test(c.title)),
+              ),
+            );
+          } else if (type === "event") {
             await send(
-              await fetch(`${WOM_BASE}/competitions/${target.id}`, {
-                headers: womHeaders,
-              }),
+              await fetch(
+                `${WOM_BASE}/competitions/${Number(params.get("id"))}`,
+                { headers: womHeaders },
+              ),
             );
           } else if (type === "player") {
             const username = params.get("username") ?? "";

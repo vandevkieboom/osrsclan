@@ -915,22 +915,23 @@ export interface EventParticipation {
   };
 }
 
-export interface EventCompetition {
+export interface ClanEvent {
   id: number;
   title: string;
   metric: string;
-  type: string;
   startsAt: string;
   endsAt: string;
+}
+
+export interface EventCompetition extends ClanEvent {
   participations: EventParticipation[];
 }
 
-export async function fetchCurrentEvent(): Promise<EventCompetition> {
-  const key = "event:latest";
-  const cached = getCached<EventCompetition>(key);
+async function fetchEventData<T>(key: string, query: string): Promise<T> {
+  const cached = getCached<T>(key);
   if (cached) return cached;
 
-  const res = await fetch(`/api/wom-proxy?type=event`);
+  const res = await fetch(`/api/wom-proxy?${query}`);
 
   if (res.status === 429) {
     throw new Error("Rate limit hit — wait a moment and try again.");
@@ -939,7 +940,16 @@ export async function fetchCurrentEvent(): Promise<EventCompetition> {
     throw new Error(`Failed to load event (${res.status}).`);
   }
 
-  const data = (await res.json()) as EventCompetition;
+  const data = (await res.json()) as T;
   setCached(key, data);
   return data;
+}
+
+/** Every weekly event of the clan, newest first. */
+export function fetchClanEvents(): Promise<ClanEvent[]> {
+  return fetchEventData("events", "type=events");
+}
+
+export function fetchClanEvent(id: number): Promise<EventCompetition> {
+  return fetchEventData(`event:${id}`, `type=event&id=${id}`);
 }

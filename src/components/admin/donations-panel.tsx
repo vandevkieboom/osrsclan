@@ -64,7 +64,12 @@ function DonationRow({
         onBlur={commit}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       />
-      <button type="button" className="admin-btn-danger" onClick={onDelete}>
+      <button
+        type="button"
+        className="admin-btn-remove"
+        aria-label={`Remove ${donation.name}`}
+        onClick={onDelete}
+      >
         ✕
       </button>
     </div>
@@ -204,7 +209,7 @@ export function DonationsPanel() {
           {!adding && (
             <button
               type="button"
-              className="admin-tile-list-add"
+              className="admin-btn-primary"
               onClick={() => setAdding(true)}
             >
               + Add Donor

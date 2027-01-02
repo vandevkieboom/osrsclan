@@ -76,61 +76,13 @@
 }
 
 .site-header-discord {
-  display: inline-flex;
-  align-items: center;
   gap: 0.45em;
-  font-size: 0.72rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #c9a2a2;
-  text-decoration: none;
-  border: 1px solid #4b2124;
-  border-radius: 2px;
-  padding: 0.5rem 0.9rem;
-  background: #1a0a0acc;
-  white-space: nowrap;
-  transition:
-    background 0.18s,
-    border-color 0.18s,
-    color 0.18s;
 }
 
 .site-header-discord svg {
   width: 14px;
   height: 14px;
   fill: currentColor;
-}
-
-.site-header-discord:hover {
-  background: #24101299;
-  border-color: #7a3034;
-  color: #f0d2d2;
-}
-
-.site-header-login {
-  display: inline-flex;
-  align-items: center;
-  font-family: "Manrope", Arial, Helvetica, sans-serif;
-  font-size: 0.72rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #c9a2a2;
-  border: 1px solid #4b2124;
-  border-radius: 2px;
-  padding: 0.5rem 0.9rem;
-  background: #1a0a0acc;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background 0.18s,
-    border-color 0.18s,
-    color 0.18s;
-}
-
-.site-header-login:hover {
-  background: #24101299;
-  border-color: #7a3034;
-  color: #f0d2d2;
 }
 
 .site-header-account {
@@ -187,16 +139,6 @@
   font-size: 12px;
   font-weight: 600;
   color: #f0e8e6;
-}
-
-.site-header-account-chevron {
-  font-size: 9px;
-  color: #7a655f;
-  transition: transform 0.15s ease;
-}
-
-.site-header-account-chevron--open {
-  transform: rotate(180deg);
 }
 
 .site-header-account-menu {
@@ -303,9 +245,5 @@
     letter-spacing: 0.1em;
   }
 
-  .site-header-discord {
-    padding: 0.4rem 0.7rem;
-    font-size: 0.66rem;
-  }
 }
 

@@ -25,6 +25,11 @@ import {
   type FullAccountResponse,
 } from "../src/services/runeprofile.js";
 import { checkClanRequirement } from "../src/services/clan-requirement.js";
+import {
+  findFastestTimes,
+  readPlayerTimes,
+  type PlayerTimes,
+} from "../src/services/fastest-times.js";
 import { loadNewClogs, type NewClog } from "./_lib/bingo-clogs.js";
 import { currentCompetition } from "./_lib/bingo-hours.js";
 import { keep, readKept } from "./_lib/kept-cache.js";
@@ -106,6 +111,11 @@ interface LeaderboardEntry {
   progressPct: number;
 }
 
+/** What the nightly run saves; the leaderboard itself doesn't need the times. */
+interface SavedEntry extends LeaderboardEntry {
+  times?: PlayerTimes;
+}
+
 const EMPTY_SET: ReadonlySet<string> = new Set();
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -114,13 +124,38 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // no RuneProfile calls on the request path at all, so page views are cheap
 // and RuneProfile only ever hears from us once a day, in a controlled batch.
 async function getLeaderboard(res: VercelResponse) {
-  const rows =
-    await sql`SELECT entries, updated_at FROM leaderboard_cache WHERE id = 1`;
+  const rows = await sql`
+    SELECT
+      (SELECT jsonb_agg(entry - 'times' ORDER BY nr)
+       FROM jsonb_array_elements(entries) WITH ORDINALITY AS e(entry, nr)
+      ) AS entries,
+      updated_at
+    FROM leaderboard_cache WHERE id = 1`;
   const entries = (rows[0]?.entries as LeaderboardEntry[] | undefined) ?? [];
   const updatedAt = rows[0]?.updated_at ?? null;
 
   res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=60");
   res.status(200).json({ entries, updatedAt });
+}
+
+// The clan's best times per boss, from the same nightly run.
+async function getFastestTimes(res: VercelResponse) {
+  const rows = await sql`
+    SELECT entry->>'name' AS name, entry->'times' AS times
+    FROM leaderboard_cache, jsonb_array_elements(entries) AS entry
+    WHERE id = 1 AND entry->'times' IS NOT NULL`;
+  const times = findFastestTimes(
+    rows as { name: string; times: PlayerTimes }[],
+  );
+  // They change once a night, so an hour late is fine. Right after the first
+  // deploy there is nothing yet, and that answer shouldn't stick.
+  res.setHeader(
+    "Cache-Control",
+    rows.length > 0
+      ? "s-maxage=3600, stale-while-revalidate=86400"
+      : "s-maxage=60",
+  );
+  res.status(200).json({ times });
 }
 
 // Fans out to RuneProfile for every clan member (a handful at a time, with a
@@ -176,7 +211,7 @@ async function refreshLeaderboard(res: VercelResponse) {
   const cacheRows = await sql`
     SELECT entries, refresh_offset FROM leaderboard_cache WHERE id = 1`;
   const previousEntries =
-    (cacheRows[0]?.entries as LeaderboardEntry[] | undefined) ?? [];
+    (cacheRows[0]?.entries as SavedEntry[] | undefined) ?? [];
   const byName = new Map(
     previousEntries.map((e) => [e.name.toLowerCase(), e]),
   );
@@ -342,6 +377,7 @@ async function refreshLeaderboard(res: VercelResponse) {
           rankColor: rankInfo?.color ?? null,
           rankIcon: rankInfo?.icon ?? null,
           progressPct,
+          times: readPlayerTimes(data),
         });
       } catch {
         // Member's RuneProfile data failed to fetch or parse.
@@ -544,6 +580,11 @@ export default withErrorHandling(async function handler(req, res) {
 
   if (req.query.resource === "leaderboard") {
     await getLeaderboard(res);
+    return;
+  }
+
+  if (req.query.resource === "fastest-times") {
+    await getFastestTimes(res);
     return;
   }
 

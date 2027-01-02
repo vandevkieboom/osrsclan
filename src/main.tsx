@@ -12,11 +12,9 @@ import { SettingsPage } from "./page/settings-page.tsx";
 import { AdminPage } from "./page/admin-page.tsx";
 import { Analytics } from "@vercel/analytics/react";
 import { AuthProvider } from "./context/auth-context.tsx";
-import { Snow } from "./components/snow.tsx";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Snow />
     <AuthProvider>
       <BrowserRouter>
         <Routes>

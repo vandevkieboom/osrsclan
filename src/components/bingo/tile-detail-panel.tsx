@@ -406,7 +406,7 @@ export function TileDetailPanel({
               value={selectedItemId}
               onChange={setPickedItemId}
               placeholder="Which item does this show? *"
-              className="bingo-detail-item-select"
+              className="admin-select bingo-detail-item-select"
             />
           )}
           <label className="bingo-detail-dropzone">
@@ -430,7 +430,7 @@ export function TileDetailPanel({
           </label>
           <button
             type="button"
-            className="bingo-detail-submit-btn"
+            className="admin-btn-primary bingo-detail-submit-btn"
             onClick={handleSubmit}
             disabled={
               !selectedFile ||

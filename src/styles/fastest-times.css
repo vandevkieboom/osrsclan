@@ -1,0 +1,295 @@
+/* Clan Records tab on the hiscores page: the list on the left, the chosen
+   boss with its best three times on the right. */
+
+.times-message {
+  padding: 2rem;
+  text-align: center;
+  color: #8f7a78;
+}
+
+.times-message--error {
+  color: #e03a3a;
+}
+
+.times-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 480px;
+  gap: 22px;
+}
+
+.times-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1.1fr) minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 41px;
+  padding: 8px 8px 8px 11px;
+  border: none;
+  border-bottom: 1px solid #1e1213;
+  border-left: 3px solid transparent;
+  background: none;
+  color: #c9b8b6;
+  font-family: "Manrope", Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.times-row:hover {
+  background: rgb(232 87 74 / 6%);
+}
+
+.times-row.active {
+  border-left-color: #e8574a;
+  background: rgb(232 87 74 / 12%);
+  color: var(--text-primary);
+}
+
+.times-row img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.times-row-name small {
+  margin-left: 9px;
+  font-size: 12px;
+  color: #8f7a78;
+}
+
+.times-row-player {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  color: #f4d35e;
+}
+
+.times-row b,
+.times-places b {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.times-detail {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #2a1315;
+  border-radius: 8px;
+  background: var(--bg);
+  scroll-margin-top: 12px;
+}
+
+.times-scene {
+  --x: 0;
+  --y: 0;
+  position: relative;
+  flex: 1;
+  min-height: 400px;
+  overflow: hidden;
+}
+
+.times-background,
+.times-boss {
+  position: absolute;
+  transition: transform 0.4s ease-out;
+}
+
+.times-background {
+  inset: -24px;
+  transform: translate(calc(var(--x) * -14px), calc(var(--y) * -10px));
+}
+
+.times-background div {
+  height: 100%;
+  background-position: center;
+  background-size: cover;
+  filter: blur(2px);
+  animation: profile-fade-in 0.4s ease-out;
+}
+
+.times-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    rgb(12 6 7 / 13%),
+    transparent 30%,
+    transparent 64%,
+    rgb(12 6 7 / 88%) 92%,
+    var(--bg)
+  );
+}
+
+.times-boss {
+  inset: 26px 0 88px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transform: translate(calc(var(--x) * 16px), calc(var(--y) * 8px));
+}
+
+/* Its shadow on the ground. */
+.times-boss::before {
+  content: "";
+  position: absolute;
+  bottom: -12px;
+  left: 50%;
+  width: 62%;
+  height: 30px;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgb(0 0 0 / 80%), transparent);
+}
+
+.times-boss img {
+  position: relative;
+  max-width: 82%;
+  max-height: 100%;
+  object-fit: contain;
+  transform-origin: bottom;
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 65%));
+  animation:
+    times-breathe 4.5s ease-in-out infinite alternate,
+    times-rise 0.55s ease-out;
+}
+
+@keyframes times-breathe {
+  to {
+    transform: scale(1.012, 1.028);
+  }
+}
+
+@keyframes times-rise {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+}
+
+.times-specks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.times-boss-name {
+  position: absolute;
+  right: 24px;
+  bottom: 16px;
+  left: 24px;
+  margin: 0;
+  font-family: "MedievalSharp", Arial, Helvetica, sans-serif;
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--text-heading);
+  text-shadow: 0 2px 10px #000;
+}
+
+.times-sizes {
+  display: flex;
+  border-top: 1px solid #2a1315;
+  border-bottom: 1px solid #2a1315;
+  background: #120809;
+}
+
+.times-sizes button {
+  flex: 1;
+  padding: 12px 2px 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: #a08c89;
+  font-family: "Manrope", Arial, Helvetica, sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.times-sizes button:hover {
+  color: var(--text-primary);
+}
+
+.times-sizes button.active {
+  border-bottom-color: #e8574a;
+  color: var(--text-primary);
+}
+
+.times-places {
+  margin: 0;
+  padding: 2px 24px 8px;
+  list-style: none;
+}
+
+.times-places li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  font-size: 14px;
+}
+
+.times-places li + li {
+  border-top: 1px solid #1e1213;
+}
+
+.times-places img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.times-places span {
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+@media (max-width: 1100px) {
+  .times-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .times-detail {
+    order: -1;
+  }
+
+  .times-layout .hs-menu {
+    height: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .times-scene {
+    min-height: 310px;
+  }
+
+  .times-boss-name {
+    right: 16px;
+    left: 16px;
+    font-size: 24px;
+  }
+
+  .times-places {
+    padding: 2px 16px 6px;
+  }
+
+  .times-row {
+    grid-template-columns: 20px minmax(0, 1.1fr) minmax(0, 1fr) 48px;
+    gap: 9px;
+    padding-left: 6px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .times-boss img {
+    animation: none;
+  }
+}

@@ -2,10 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { DISCORD_URL } from "../data/links";
 import { useAuth } from "../context/auth-context";
-import { itemIconUrl } from "../services/board";
-import { isChristmasSeason } from "./christmas";
-
-const SANTA_HAT_ITEM_ID = 1050;
 
 const NAV_ITEMS = [
   { to: "/", label: "Home" },
@@ -23,24 +19,13 @@ interface SiteHeaderProps {
 
 export function SiteHeader({ variant = "hero", children }: SiteHeaderProps) {
   const location = useLocation();
-  const isChristmas = isChristmasSeason();
 
   return (
     <header
       className={`site-header${variant === "hero" ? " site-header--hero" : ""}`}
     >
       <div className="site-header-inner">
-        <Link
-          to="/"
-          className={`site-mark${isChristmas ? " site-mark--santa" : ""}`}
-        >
-          {isChristmas && (
-            <img
-              src={itemIconUrl(SANTA_HAT_ITEM_ID)}
-              alt=""
-              className="site-mark-hat"
-            />
-          )}
+        <Link to="/" className="site-mark">
           Time Served
         </Link>
 
@@ -142,11 +127,9 @@ function SiteHeaderAccount() {
         )}
         <span className="site-header-username">{displayName}</span>
         <span
-          className={`site-header-account-chevron${isOpen ? " site-header-account-chevron--open" : ""}`}
+          className={`arrow${isOpen ? " arrow--open" : ""}`}
           aria-hidden="true"
-        >
-          ▾
-        </span>
+        />
       </button>
 
       {isOpen && (

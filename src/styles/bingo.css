@@ -6,37 +6,39 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.6rem;
+  max-width: 1312px;
   margin: 0 0 2rem;
 }
 
-.bingo-tab {
-  display: inline-flex;
-  align-items: center;
-  background: none;
-  border: 1px solid #3a2224;
-  color: var(--text-primary);
-  padding: 0.65rem 1.1rem;
-  font-family: "Manrope", Arial, Helvetica, sans-serif;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  border-radius: 4px;
-  text-decoration: none;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s,
-    color 0.15s;
+/* On one line with the tabs, ending where the team cards end. */
+.bingo-timer {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  height: 38px;
+  margin-left: auto;
+  color: #a08c89;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 38px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.bingo-tab:hover {
-  border-color: #7a3034;
+.bingo-timer b {
+  margin-right: 3px;
+  color: var(--text-heading);
+  font-size: 34px;
+  font-weight: 800;
 }
 
-.bingo-tab.active {
-  background: #a3241a;
-  border-color: #a3241a;
-  color: #fff;
+/* No room next to the tabs: a row of its own. */
+@media (max-width: 800px) {
+  .bingo-timer {
+    justify-content: space-between;
+    width: 100%;
+    margin-top: 10px;
+  }
 }
 
 .bingo-tab-badge {
@@ -335,18 +337,6 @@
   margin-left: auto;
 }
 
-/* Grouped/Oldest-first share this row and must read as one consistent
-   toggle. .admin-btn-primary (selected) is uppercase by default and
-   .admin-btn-ghost (unselected) is not, which is fine everywhere else that
-   pairing is used but reads as broken here, where the same two buttons swap
-   between the two classes as the selection changes. Scoped to this wrapper
-   rather than changing .admin-btn-ghost itself, which is shared by several
-   unrelated buttons elsewhere (Cancel, Share profile, ...) that are not
-   meant to be uppercase. */
-.bingo-admin-sort-toggle button {
-  text-transform: uppercase;
-}
-
 /* One group = one tile+team pair — everything an admin needs to compare
    when checking for a duplicate lives together, never spread across the
    whole review queue. */
@@ -398,8 +388,6 @@ select.bingo-admin-item-select {
   width: 270px;
   max-width: 270px;
   flex-shrink: 0;
-  font-size: 11px;
-  padding: 0.4rem 0.6rem;
 }
 
 /* Per-item/per-group breakdown for an item_requirements tile — lets a
@@ -583,24 +571,6 @@ select.bingo-admin-item-select {
   display: none;
 }
 
-/* The same arrow as the dropdowns. */
-.bingo-admin-recent > summary::after,
-.bingo-stat-toggle::after,
-.bingo-stat-row::after {
-  content: "";
-  flex-shrink: 0;
-  width: 10px;
-  height: 7px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath fill='%23c9b8b6' d='M1 1l5 5 5-5'/%3E%3C/svg%3E")
-    no-repeat center / contain;
-}
-
-.bingo-admin-recent[open] > summary::after,
-.bingo-stats [aria-expanded="true"] .bingo-stat-toggle::after,
-.bingo-stat-row[aria-expanded="true"]::after {
-  transform: rotate(180deg);
-}
-
 .bingo-admin-recent[open] {
   padding-bottom: 1.25rem;
 }
@@ -638,45 +608,6 @@ select.bingo-admin-item-select {
   text-underline-offset: 2px;
   white-space: nowrap;
   cursor: pointer;
-}
-
-.bingo-admin-approve {
-  background: var(--green);
-  border: none;
-  color: #fff;
-  padding: 0.5rem 0.9rem;
-  font-family: "Manrope", Arial, Helvetica, sans-serif;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  border-radius: 4px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.bingo-admin-approve:disabled {
-  background: #262021;
-  color: #8f7a78;
-  cursor: not-allowed;
-}
-
-.bingo-admin-reject:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.bingo-admin-reject {
-  background: none;
-  border: 1px solid #a3241a;
-  color: #e8574a;
-  padding: 0.5rem 0.9rem;
-  font-family: "Manrope", Arial, Helvetica, sans-serif;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  border-radius: 4px;
-  cursor: pointer;
-  white-space: nowrap;
 }
 
 .bingo-admin-empty {

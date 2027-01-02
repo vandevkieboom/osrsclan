@@ -19,7 +19,7 @@
   gap: 1rem;
   padding: 1.1rem 1.6rem 1.15rem 1.6rem;
   border: 1px solid #2a1315;
-  border-radius: 2px;
+  border-radius: 8px;
   background: #120809;
   text-decoration: none;
   color: inherit;
@@ -211,8 +211,8 @@
   align-items: center;
   gap: 0.85rem;
   padding: 0.85rem 1.2rem;
-  border: 1.5px solid #3a2f14;
-  border-radius: 4px;
+  border: 1px solid #3a2f14;
+  border-radius: 8px;
   background: color-mix(in srgb, #120809, #d4a017 12%);
   text-decoration: none;
   color: inherit;
@@ -259,12 +259,6 @@
   font-family: "Manrope", Arial, Helvetica, sans-serif;
 }
 
-.home-discord-arrow {
-  font-size: 0.9rem;
-  color: var(--text-body);
-  flex-shrink: 0;
-}
-
 @media (max-width: 640px) {
   .home-cards {
     grid-template-columns: 1fr;
@@ -290,7 +284,7 @@
   gap: 0.3rem;
   padding: 1.5rem 1.625rem;
   border: 1px solid #2a1315;
-  border-radius: 2px;
+  border-radius: 8px;
   min-height: 180px;
   background: #120809;
   text-decoration: none;
@@ -368,7 +362,7 @@
   width: 96px;
   height: 54px;
   object-fit: cover;
-  border-radius: 2px;
+  border-radius: 4px;
   flex-shrink: 0;
   background: #1a1020;
 }

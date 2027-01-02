@@ -47,13 +47,7 @@ const PERIOD_RE = /^(week|month)$/;
 /**
  * WOM's group-competitions list (and the single-competition endpoint) do not
  * actually return a `status` field at all — confirmed against the live API,
- * not assumed. Both `type=event` and `type=event-summary` used to filter on
- * `c.status === "ongoing"`, which can never match anything, so both silently
- * always fell through to their "nothing matched" fallback. For `type=event`
- * that fallback is `comps[0]`, which happened to look right only because
- * WOM's list is sorted newest-first — it was never actually checking whether
- * that competition was still running. Status has to be derived from the
- * timestamps instead.
+ * not assumed. Status has to be derived from the timestamps instead.
  */
 function classifyCompetition(
   c: { startsAt: string; endsAt: string },
@@ -162,49 +156,93 @@ export default withErrorHandling(async function handler(req, res) {
       "s-maxage=3600, stale-while-revalidate=3600",
     );
     res.status(200).json({ memberships: group.memberships ?? [] });
-  } else if (type === "event") {
-    const compsRes = await fetch(
-      `${BASE_URL}/groups/${GROUP_ID}/competitions?limit=20`,
+  } else if (type === "events") {
+    // Every weekly event, newest first: the menu of the Event Hiscores tab.
+    const upstream = await fetch(
+      `${BASE_URL}/groups/${GROUP_ID}/competitions?limit=50`,
       { headers: WOM_HEADERS },
     );
-    if (compsRes.status === 429) {
-      res
-        .status(429)
-        .json({ error: "Rate limit hit — wait a moment and try again." });
+    if (!upstream.ok) {
+      res.status(upstream.status).json({ error: "Failed to load events." });
       return;
     }
-    if (!compsRes.ok) {
-      res.status(compsRes.status).json(await compsRes.json());
-      return;
-    }
-    const allComps = (await compsRes.json()) as Array<{
+    const comps = (await upstream.json()) as Array<{
       id: number;
       title: string;
+      metric: string;
       startsAt: string;
       endsAt: string;
     }>;
-    // Excludes non-public competitions (a bingo's own xp/kc tracking comp,
-    // say) — see isRealCompetition.
-    const comps = allComps.filter((c) => isRealCompetition(c.title));
-    const target =
-      comps.find((c) => classifyCompetition(c) === "ongoing") ??
-      comps.find((c) => classifyCompetition(c) === "upcoming") ??
-      comps[0];
-    if (!target) {
-      res.status(404).json({ error: "No competition found." });
+    res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=60");
+    res.status(200).json(
+      comps
+        .filter((c) => isRealCompetition(c.title))
+        .map(({ id, title, metric, startsAt, endsAt }) => ({
+          id,
+          title,
+          metric,
+          startsAt,
+          endsAt,
+        })),
+    );
+  } else if (type === "event") {
+    const { id } = req.query;
+    if (typeof id !== "string" || !/^\d{1,9}$/.test(id)) {
+      res.status(400).json({ error: "Invalid event" });
       return;
     }
-    const upstream = await fetch(`${BASE_URL}/competitions/${target.id}`, {
+    const upstream = await fetch(`${BASE_URL}/competitions/${id}`, {
       headers: WOM_HEADERS,
     });
-    if (upstream.status === 429) {
-      res
-        .status(429)
-        .json({ error: "Rate limit hit — wait a moment and try again." });
+    if (!upstream.ok) {
+      res.status(upstream.status).json({ error: "Failed to load event." });
       return;
     }
-    res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=60");
-    res.status(upstream.status).json(await upstream.json());
+    const comp = (await upstream.json()) as {
+      id: number;
+      title: string;
+      metric: string;
+      startsAt: string;
+      endsAt: string;
+      groupId: number | null;
+      participations: Array<{
+        player: { username: string; displayName: string; type: string };
+        progress: { gained: number; start: number; end: number };
+      }>;
+    };
+    if (comp.groupId !== GROUP_ID || !isRealCompetition(comp.title)) {
+      res.status(404).json({ error: "No such event." });
+      return;
+    }
+    // The result of a finished event doesn't change any more.
+    res.setHeader(
+      "Cache-Control",
+      classifyCompetition(comp) === "finished"
+        ? "s-maxage=86400, stale-while-revalidate=604800"
+        : "s-maxage=300, stale-while-revalidate=60",
+    );
+    res.status(200).json({
+      id: comp.id,
+      title: comp.title,
+      metric: comp.metric,
+      startsAt: comp.startsAt,
+      endsAt: comp.endsAt,
+      // Every clan member is signed up, but most of them don't take part.
+      participations: comp.participations
+        .filter((p) => p.progress.gained > 0)
+        .map(({ player, progress }) => ({
+          player: {
+            username: player.username,
+            displayName: player.displayName,
+            type: player.type,
+          },
+          progress: {
+            gained: progress.gained,
+            start: progress.start,
+            end: progress.end,
+          },
+        })),
+    });
   } else if (type === "event-summary") {
     // Backs the RuneLite plugin's `!event` command. Deliberately separate
     // from `type=event` above (which the website's Events tab uses) rather

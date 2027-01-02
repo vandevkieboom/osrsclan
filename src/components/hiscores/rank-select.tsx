@@ -18,12 +18,17 @@ function RankStack() {
 }
 
 type RankSelectProps = {
-  /** Lowercase rank name ("sapphire" ... "infernal"), or null for every member. */
+  /**
+   * Lowercase rank name ("sapphire" ... "infernal"), "inactive", or null for
+   * every member.
+   */
   value: string | null;
   onChange: (v: string | null) => void;
   /** Members per lowercase rank name; null while clan roles are loading. */
   counts: Map<string, number> | null;
   totalMembers: number;
+  /** Null while it's loading. */
+  inactiveCount: number | null;
 };
 
 export function RankSelect({
@@ -31,6 +36,7 @@ export function RankSelect({
   onChange,
   counts,
   totalMembers,
+  inactiveCount,
 }: RankSelectProps) {
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const current = ranks.find((r) => r.name.toLowerCase() === value);
@@ -72,18 +78,13 @@ export function RankSelect({
             referrerPolicy="no-referrer"
           />
         ) : (
-          <RankStack />
+          value !== "inactive" && <RankStack />
         )}
         <span className="ms-trigger-label">
-          {current?.name ?? "All ranks"}
+          {current?.name ??
+            (value === "inactive" ? "Inactive" : "All ranks")}
         </span>
-        <span className="ms-trigger-arrow" aria-hidden="true">
-          <img
-            src="/dropdown-arrow.svg"
-            alt=""
-            className="dropdown-arrow-icon"
-          />
-        </span>
+        <span className="arrow" aria-hidden="true" />
       </summary>
       <div className="ms-panel" role="listbox">
         <div className="ms-list">
@@ -122,6 +123,17 @@ export function RankSelect({
               </button>
             );
           })}
+          <button
+            type="button"
+            role="option"
+            aria-selected={value === "inactive"}
+            className={`ms-item${value === "inactive" ? " selected" : ""}`}
+            onClick={() => select("inactive")}
+          >
+            <span className="ms-item-icon-placeholder" />
+            <span>Inactive</span>
+            <span className="ms-item-count">{inactiveCount ?? "…"}</span>
+          </button>
         </div>
       </div>
     </details>

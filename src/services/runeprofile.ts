@@ -50,6 +50,20 @@ export interface CollectionLog {
   }>;
 }
 
+/** In seconds, with decimals. */
+interface PersonalBest {
+  page: string;
+  label: string;
+  seconds: number;
+}
+
+/** A raid's times: a column per mode and a row per team size. */
+interface PersonalBestTable {
+  page: string;
+  columns: string[];
+  rows: { label: string; seconds: (number | null)[] }[];
+}
+
 export interface FullAccountResponse {
   username: string;
   skills: SkillData[];
@@ -57,6 +71,8 @@ export interface FullAccountResponse {
   collectionLog: CollectionLog;
   achievementDiaries: AchievementDiary[];
   combatAchievements: CombatAchievementTier[];
+  personalBests?: PersonalBest[];
+  personalBestTables?: PersonalBestTable[];
 }
 
 interface WomBossEntry {

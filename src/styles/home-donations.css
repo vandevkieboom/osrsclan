@@ -1,71 +1,198 @@
 /* =====================
-   Home page — donation leaderboard
+   Home page: the top donators on a podium
    ===================== */
 
-.home-donors-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 0.9rem;
-  margin-bottom: 2rem;
+.podium {
   position: relative;
   z-index: 2;
-}
-
-.home-donor-card {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px;
+  margin: 0 0 2rem;
+  padding: 16px 24px 0;
+  overflow: hidden;
   border: 1px solid #2a1315;
-  background: #120809;
   border-radius: 6px;
-  padding: 1rem 0.9rem;
+  background: #120809;
+  list-style: none;
   text-align: center;
 }
 
-.home-donor-card--rank1 {
-  border-top: 3px solid #f4d35e;
+/* From left to right 4, 2, 1, 3, 5. */
+.podium-place--4 {
+  order: 1;
 }
 
-.home-donor-card--rank2 {
-  border-top: 3px solid #f0e8e6;
+.podium-place--2 {
+  order: 2;
+  --place: #dcdce6;
 }
 
-.home-donor-card--rank3 {
-  border-top: 3px solid #f4a35e;
+.podium-place--1 {
+  order: 3;
+  --place: #f4d35e;
 }
 
-.home-donor-rank {
-  margin-bottom: 0.4rem;
+.podium-place--3 {
+  order: 4;
+  --place: #f4a35e;
 }
 
-.home-donor-trophy-icon {
+.podium-place--5 {
+  order: 5;
+}
+
+.podium-character {
+  position: relative;
+  height: 205px;
+  /* The feet stand on the block instead of just above it. */
+  margin-bottom: -5px;
+}
+
+.podium-character canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+  filter: drop-shadow(0 6px 9px rgb(0 0 0 / 70%));
+}
+
+/* The spotlight on number one, from the top of the box. */
+.podium-place--1 .podium-character::before {
+  content: "";
+  position: absolute;
+  top: -20px;
+  bottom: 5px;
+  left: 50%;
+  width: 230px;
+  margin-left: -115px;
+  background: linear-gradient(rgb(244 211 94 / 30%), rgb(244 211 94 / 7%));
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+}
+
+.podium-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 112px;
+  padding: 16px 10px 0;
+  border: 1px solid #3a1b1d;
+  border-top: 3px solid var(--place, #78464a);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: linear-gradient(#210f11, #150a0b);
+}
+
+.podium-place--1 .podium-block {
+  height: 160px;
+}
+
+.podium-place--2 .podium-block {
+  height: 138px;
+}
+
+.podium-place--3 .podium-block {
+  height: 124px;
+}
+
+.podium-block img {
   width: 24px;
   height: 24px;
   object-fit: contain;
   image-rendering: pixelated;
 }
 
-.home-donor-rank-num {
-  display: inline-block;
-  font-size: 13px;
+.podium-number {
   color: #8f7a78;
+  font-size: 13px;
+  line-height: 24px;
 }
 
-.home-donor-name {
-  font-family: "MedievalSharp", Arial, Helvetica, sans-serif;
-  font-size: 14px;
-  color: var(--text-heading);
-  margin-bottom: 0.3rem;
-  white-space: nowrap;
+.podium-name {
+  max-width: 100%;
   overflow: hidden;
+  color: var(--text-heading);
+  font-family: "MedievalSharp", Arial, Helvetica, sans-serif;
+  font-size: 17px;
+  text-decoration: none;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.home-donor-amount {
-  font-size: 12px;
+.podium-name:hover {
+  text-decoration: underline;
+}
+
+.podium-amount {
   color: #d4b158;
+  font-size: 12.5px;
   font-weight: 700;
 }
 
+/* Three stand on the podium, the others are in a list below it. */
 @media (max-width: 900px) {
-  .home-donors-grid {
-    grid-template-columns: repeat(2, 1fr);
+  .podium {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 6px;
+    padding: 12px 10px 0;
+  }
+
+  .podium-character {
+    height: 175px;
+  }
+
+  .podium-place--1 .podium-character::before {
+    top: -16px;
+    width: 150px;
+    margin-left: -75px;
+  }
+
+  .podium-block {
+    padding: 12px 4px 0;
+  }
+
+  .podium-name {
+    font-size: 15px;
+  }
+
+  .podium-amount {
+    font-size: 11px;
+  }
+
+  .podium-place--4,
+  .podium-place--5 {
+    grid-column: 1 / -1;
+    margin: 0 -10px;
+  }
+
+  .podium-place--4 {
+    order: 5;
+  }
+
+  .podium-place--4 .podium-character,
+  .podium-place--5 .podium-character {
+    display: none;
+  }
+
+  .podium-place--4 .podium-block,
+  .podium-place--5 .podium-block {
+    flex-direction: row;
+    gap: 12px;
+    height: 46px;
+    padding: 0 16px;
+    border: none;
+    border-top: 1px solid #2a1315;
+    border-radius: 0;
+    background: none;
+  }
+
+  .podium-place--4 .podium-amount,
+  .podium-place--5 .podium-amount {
+    margin-left: auto;
   }
 }

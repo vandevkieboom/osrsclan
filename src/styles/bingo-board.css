@@ -281,14 +281,9 @@
 }
 
 .bingo-detail-tabs .bingo-tab {
-  padding: 0.4rem 0.7rem;
+  min-height: 30px;
+  padding: 0 0.7rem;
   font-size: 10px;
-}
-
-.bingo-detail-tabs .bingo-tab:disabled {
-  border-color: #3a2224;
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 /* Shared with the review queue, where its row already spaces it. */
@@ -301,24 +296,10 @@
   padding-top: 14px;
 }
 
-/* Which item a manual screenshot shows. Same arrow as .admin-select: the
-   browser's own ignores the padding and sticks to the edge. */
+/* Which item a manual screenshot shows. */
 .bingo-detail-item-select {
-  width: 100%;
-  appearance: none;
-  -webkit-appearance: none;
-  background: #0c0607
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath fill='%23c9b8b6' d='M1 1l5 5 5-5'/%3E%3C/svg%3E")
-    no-repeat right 12px center;
-  background-size: 10px 7px;
-  border: 1px solid #3a2224;
-  color: #fff;
-  border-radius: 4px;
-  cursor: pointer;
-  padding: 8px 30px 8px 12px;
-  font-size: 11.5px;
+  max-width: none;
   margin-bottom: 10px;
-  font-family: "Manrope", Arial, Helvetica, sans-serif;
 }
 
 .bingo-detail-dropzone {
@@ -354,21 +335,6 @@
 
 .bingo-detail-submit-btn {
   width: 100%;
-  background: #a3241a;
-  border: 1px solid #a3241a;
-  color: #fff;
-  padding: 9px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  border-radius: 4px;
-  font-family: "Manrope", Arial, Helvetica, sans-serif;
-  cursor: pointer;
-}
-
-.bingo-detail-submit-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 
 .bingo-detail-readonly-note {

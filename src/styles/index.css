@@ -1,7 +1,9 @@
+@import "./controls.css";
 @import "./rankings.css";
 @import "./site-header.css";
 @import "./site-footer.css";
 @import "./hiscores.css";
+@import "./fastest-times.css";
 @import "./home.css";
 @import "./tier-feedback.css";
 @import "./hero.css";
@@ -12,4 +14,3 @@
 @import "./settings.css";
 @import "./home-donations.css";
 @import "./what-counts.css";
-@import "./christmas.css";

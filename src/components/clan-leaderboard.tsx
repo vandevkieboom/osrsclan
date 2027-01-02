@@ -104,11 +104,7 @@ export function ClanLeaderboard() {
             disabled={page <= 1}
             aria-label="Previous page"
           >
-            <img
-              src="/arrow-left-small.svg"
-              alt="Previous"
-              className="pagination-arrow-icon"
-            />
+            <span className="arrow arrow--left" aria-hidden="true" />
             Prev
           </button>
           <span className="hiscores-pagination-info">
@@ -125,11 +121,7 @@ export function ClanLeaderboard() {
             aria-label="Next page"
           >
             Next
-            <img
-              src="/arrow-right-small.svg"
-              alt="Next"
-              className="pagination-arrow-icon"
-            />
+            <span className="arrow arrow--right" aria-hidden="true" />
           </button>
         </div>
       )}
